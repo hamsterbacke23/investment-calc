@@ -45,7 +45,8 @@ export const transactions = ref([
 
 // --- Withdrawal phase state ---
 export const withdrawalPlanYears = ref(30);
-export const allowCapitalDecay = ref(true);
+// Ziel-Restkapital am Ende / Erbe (heutige Kaufkraft, €). 0 = im Median vollständig verbrauchen.
+export const bequest = ref(0);
 export const withdrawalReturnRate = ref(6);
 // Withdrawal strategy: 'dynamic' (VPW — amortise the current depot each year, the
 // default) | 'real' (inflation-indexed fixed €) | 'nominal' (fixed €).
@@ -66,8 +67,9 @@ export const bridgeIncome = ref(false);
 // --- Monte-Carlo / advanced (sensible defaults, hidden behind "Erweiterte Einstellungen") ---
 // Annual volatility (stdev) of the depot return — drives the spread of scenarios.
 export const withdrawalVolatility = ref(15);
-// Solve the withdrawal so this share of simulated market paths survives the plan.
-export const targetSuccessRate = ref(90);
+// Target percentile for the fixed-withdrawal solve: solve so this share of paths
+// ends ≥ the bequest. Default 50 % → the median lands exactly at the bequest.
+export const targetSuccessRate = ref(50);
 // All-in annual product cost (TER + spreads), subtracted from the gross return.
 export const etfCostRate = ref(0.2);
 // VPW amortisation return (g, real %) — used ONLY to size the dynamic withdrawal,
@@ -86,7 +88,7 @@ export function serializeState() {
     rg: reinvestGains.value ? 1 : 0,
     ir: inflationRate.value,
     wpy: withdrawalPlanYears.value,
-    acd: allowCapitalDecay.value ? 1 : 0,
+    bq: bequest.value,
     wrr: withdrawalReturnRate.value,
     wm: withdrawalMode.value,
     pm: pensionMonthly.value,
@@ -126,7 +128,7 @@ export function applyState(data) {
   if (data.rg !== undefined) reinvestGains.value = !!data.rg;
   if (data.ir !== undefined) inflationRate.value = clampNum(data.ir, 0, 20, 2.5);
   if (data.wpy !== undefined) withdrawalPlanYears.value = clampNum(data.wpy, 1, 80, 30);
-  if (data.acd !== undefined) allowCapitalDecay.value = !!data.acd;
+  if (data.bq !== undefined) bequest.value = clampNum(data.bq, 0, 1e9, 0);
   if (data.wrr !== undefined) withdrawalReturnRate.value = clampNum(data.wrr, 0, 20, 6);
   if (data.wm === 'real' || data.wm === 'nominal' || data.wm === 'dynamic') withdrawalMode.value = data.wm;
   if (data.pm !== undefined) pensionMonthly.value = clampNum(data.pm, 0, 1e7, 0);
@@ -135,7 +137,7 @@ export function applyState(data) {
   if (data.phc !== undefined) pensionHasChildren.value = !!data.phc;
   if (data.bi !== undefined) bridgeIncome.value = !!data.bi;
   if (data.vol !== undefined) withdrawalVolatility.value = clampNum(data.vol, 0, 40, 15);
-  if (data.tsr !== undefined) targetSuccessRate.value = clampNum(data.tsr, 50, 99, 90);
+  if (data.tsr !== undefined) targetSuccessRate.value = clampNum(data.tsr, 50, 99, 50);
   if (data.cost !== undefined) etfCostRate.value = clampNum(data.cost, 0, 3, 0.2);
   if (data.vpw !== undefined) vpwReturn.value = clampNum(data.vpw, 0, 15, 4);
   if (data.rsc === 'worst' || data.rsc === 'best' || data.rsc === 'avg') returnScenario.value = data.rsc;
@@ -200,7 +202,7 @@ function saveToLocal() {
     yieldPhases: yieldPhases.value,
     transactions: transactions.value,
     withdrawalPlanYears: withdrawalPlanYears.value,
-    allowCapitalDecay: allowCapitalDecay.value,
+    bequest: bequest.value,
     withdrawalReturnRate: withdrawalReturnRate.value,
     withdrawalMode: withdrawalMode.value,
     pensionMonthly: pensionMonthly.value,
@@ -240,7 +242,10 @@ export function loadFromLocal() {
       const years = Number(parsed.withdrawalPlanYears);
       withdrawalPlanYears.value = Number.isFinite(years) ? Math.min(80, Math.max(1, years)) : 30;
     }
-    if (parsed.allowCapitalDecay !== undefined) allowCapitalDecay.value = !!parsed.allowCapitalDecay;
+    if (parsed.bequest !== undefined) {
+      const v = Number(parsed.bequest);
+      bequest.value = Number.isFinite(v) ? Math.max(0, v) : 0;
+    }
     if (parsed.withdrawalReturnRate !== undefined) {
       const rate = Number(parsed.withdrawalReturnRate);
       withdrawalReturnRate.value = Number.isFinite(rate) ? Math.min(20, Math.max(0, rate)) : 6;
@@ -268,7 +273,7 @@ export function loadFromLocal() {
     }
     if (parsed.targetSuccessRate !== undefined) {
       const v = Number(parsed.targetSuccessRate);
-      targetSuccessRate.value = Number.isFinite(v) ? Math.min(99, Math.max(50, v)) : 90;
+      targetSuccessRate.value = Number.isFinite(v) ? Math.min(99, Math.max(50, v)) : 50;
     }
     if (parsed.etfCostRate !== undefined) {
       const v = Number(parsed.etfCostRate);
@@ -402,7 +407,7 @@ export function initInvestmentStore() {
       yieldPhases,
       transactions,
       withdrawalPlanYears,
-      allowCapitalDecay,
+      bequest,
       withdrawalReturnRate,
       withdrawalMode,
       pensionMonthly,

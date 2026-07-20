@@ -48,7 +48,7 @@ const onMax = (p) => { if (p.rateMax < p.rateMin) p.rateMax = p.rateMin; };
 
     <div class="scenario-control">
       <span class="setting-label-text">Szenario fürs Endkapital</span>
-      <div class="segmented segmented--triple" role="radiogroup" aria-label="Rendite-Szenario">
+      <div class="segmented segmented--triple" role="group" aria-label="Rendite-Szenario">
         <button
           v-for="s in SCENARIOS"
           :key="s.key"

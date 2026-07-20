@@ -8,7 +8,7 @@ import {
   yieldPhases,
   transactions,
   withdrawalPlanYears,
-  allowCapitalDecay,
+  bequest,
   withdrawalReturnRate,
   withdrawalMode,
   withdrawalVolatility,
@@ -36,7 +36,7 @@ function baseScenario() {
   withdrawalVolatility.value = 15;
   targetSuccessRate.value = 90;
   vpwReturn.value = 4;
-  allowCapitalDecay.value = true;
+  bequest.value = 0;
   withdrawalMode.value = 'nominal';
   pensionMonthly.value = 0;
   pensionStartAge.value = 67;
@@ -91,19 +91,42 @@ describe('Monte-Carlo withdrawal engine', () => {
     expect(high).toBeLessThan(low);
   });
 
-  it('flags an infeasible real capital-preservation target instead of returning 0 €', () => {
-    allowCapitalDecay.value = false;
+  it('flags an infeasible real full-substance bequest instead of returning 0 €', () => {
+    bequest.value = 500000; // preserve the full real substance
     withdrawalMode.value = 'real';
     targetSuccessRate.value = 90;
     const { summary } = computeWithdrawalPlan();
     expect(summary.infeasible).toBe(true);
   });
 
-  it('preserving nominal capital is feasible and yields a positive withdrawal', () => {
-    allowCapitalDecay.value = false;
+  it('a moderate bequest target is feasible and yields a positive withdrawal', () => {
+    bequest.value = 200000;
     withdrawalMode.value = 'nominal';
     const { summary } = computeWithdrawalPlan();
     expect(summary.monthlyGross).toBeGreaterThan(0);
+  });
+
+  it('with bequest 0 and a 50 % target the median lands at ~0 (truly consumed)', () => {
+    bequest.value = 0;
+    withdrawalMode.value = 'nominal';
+    targetSuccessRate.value = 50;
+    const consume = computeWithdrawalPlan().summary;
+    // Median end capital is a small fraction of the €500k start — actually consumed.
+    expect(consume.endBalance).toBeLessThan(500000 * 0.1);
+    // A cautious 90 % target instead leaves a large buffer and pays out less.
+    targetSuccessRate.value = 90;
+    const cautious = computeWithdrawalPlan().summary;
+    expect(cautious.endBalance).toBeGreaterThan(consume.endBalance);
+    expect(cautious.monthlyGross).toBeLessThan(consume.monthlyGross);
+  });
+
+  it('a higher bequest target lowers the sustainable withdrawal', () => {
+    withdrawalMode.value = 'nominal';
+    bequest.value = 0;
+    const low = computeWithdrawalPlan().summary.monthlyGross;
+    bequest.value = 300000;
+    const high = computeWithdrawalPlan().summary.monthlyGross;
+    expect(high).toBeLessThan(low);
   });
 
   it('taxes the pension: net guaranteed income is below the gross pension', () => {

@@ -1,6 +1,6 @@
 import { computed, shallowRef, watch } from 'vue';
 import {
-  allowCapitalDecay,
+  bequest,
   withdrawalPlanYears,
   withdrawalReturnRate,
   withdrawalMode,
@@ -58,7 +58,7 @@ export function vpwRate(g, remaining) {
 // opts.balances füllt die Jahresend-Depotwerte, opts.income die Netto-Entnahme je Jahr,
 // opts.detailed sammelt die volle Aufschlüsselung fürs Einkommens-Chart.
 function simulate(monthlyW1, ctx, shockRow, opts) {
-  const { depot0, basis0, n, i, mode, g, sigmaLog, driftLog, bridgeSupp } = ctx;
+  const { depot0, basis0, n, i, mode, g, sigmaLog, driftLog, bridgeSupp, floors } = ctx;
   let depot = depot0;
   let basis = basis0;
   let depletionYear = 0;
@@ -75,7 +75,7 @@ function simulate(monthlyW1, ctx, shockRow, opts) {
 
     const baseW =
       mode === 'dynamic'
-        ? grown * vpwRate(g, n - Y + 1)
+        ? Math.max(0, grown - (floors ? floors[Y - 1] : 0)) * vpwRate(g, n - Y + 1)
         : baseAnnual * (mode === 'real' ? Math.pow(1 + i, Y - 1) : 1);
     // Income bridge: pre-pension years also draw the pension pre-payment.
     const wPlanned = baseW + (bridgeSupp ? bridgeSupp[Y - 1] : 0);
@@ -229,7 +229,7 @@ export function computeWithdrawalPlan(modeOverride) {
   const rawMode = modeOverride ?? withdrawalMode.value;
   const mode = rawMode === 'real' ? 'real' : rawMode === 'dynamic' ? 'dynamic' : 'nominal';
   const isDynamic = mode === 'dynamic';
-  const decay = !!allowCapitalDecay.value;
+  const bequestReal = Math.max(0, bequest.value);
 
   const muNet = (withdrawalReturnRate.value - etfCostRate.value) / 100;
   const sigmaLog = Math.max(0, withdrawalVolatility.value / 100);
@@ -239,9 +239,12 @@ export function computeWithdrawalPlan(modeOverride) {
   // withdrawal; the actual returns come from the Monte-Carlo distribution above.
   const g = vpwReturn.value / 100;
 
-  // Dynamic (VPW) spends down to ~0 by construction → target is just "lasts" (≥0).
-  const targetEnd =
-    decay || isDynamic ? 0 : mode === 'real' ? depot0 * Math.pow(1 + i, n) : depot0;
+  // Ziel-Restkapital / Erbe (heutige Kaufkraft) → nominaler Zielwert am Laufzeitende.
+  // Feste Modi lösen die Entnahme so, dass targetSuccess % der Pfade ≥ Erbe enden
+  // (Standard 50 % → der Median landet genau beim Erbe). Dynamisch zieht den
+  // Überschuss über den (inflationsmitwachsenden) Erbe-Boden bis auf diesen herunter.
+  const bequestNominalEnd = bequestReal * Math.pow(1 + i, durationYears.value + n - 1);
+  const targetEnd = isDynamic ? 0 : bequestNominalEnd;
   const targetSuccess = targetSuccessRate.value / 100;
 
   // Net pension per plan year (deterministic, layered on top — never part of the
@@ -266,8 +269,13 @@ export function computeWithdrawalPlan(modeOverride) {
     }
   }
 
+  // Inflation-tracked bequest floor per year — the level the dynamic (VPW) draw
+  // amortises down to (0 when there is no bequest, i.e. spend everything).
+  const floors = new Float64Array(n);
+  if (bequestReal > 0) for (let Y = 1; Y <= n; Y++) floors[Y - 1] = bequestReal * realFactorOf(Y);
+
   const ctx = {
-    depot0, basis0, n, i, mode, g, muNet, sigmaLog, driftLog, targetEnd, targetSuccess, bridgeSupp,
+    depot0, basis0, n, i, mode, g, muNet, sigmaLog, driftLog, targetEnd, targetSuccess, bridgeSupp, floors,
   };
   const shocks = normalShockMatrix(PATHS, n);
 
@@ -418,7 +426,6 @@ export function computeWithdrawalPlan(modeOverride) {
     n,
     mode,
     isDynamic,
-    decay,
     depot0,
     monthlyW1,
     successRate,
@@ -632,7 +639,7 @@ let recomputeTimer = null;
 let primed = false;
 watch(
   [
-    finalBalance, totalInvested, allowCapitalDecay, withdrawalPlanYears, withdrawalReturnRate,
+    finalBalance, totalInvested, bequest, withdrawalPlanYears, withdrawalReturnRate,
     withdrawalMode, pensionMonthly, pensionStartAge, withdrawalStartAge, pensionHasChildren,
     bridgeIncome, withdrawalVolatility, targetSuccessRate, etfCostRate, vpwReturn,
     durationYears, inflationRate,

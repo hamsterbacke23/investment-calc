@@ -41,7 +41,7 @@ const ageLabel = (d) => String(d.age);
     </aside>
 
     <div class="dashboard">
-      <div class="chart-toggle" role="radiogroup" aria-label="Diagramm-Ansicht">
+      <div class="chart-toggle" role="group" aria-label="Diagramm-Ansicht">
         <div class="segmented segmented--compact">
           <button
             type="button"

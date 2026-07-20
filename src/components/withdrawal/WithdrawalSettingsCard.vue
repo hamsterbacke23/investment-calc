@@ -1,6 +1,6 @@
 <script setup>
 import {
-  allowCapitalDecay,
+  bequest,
   withdrawalPlanYears,
   withdrawalReturnRate,
   withdrawalMode,
@@ -22,7 +22,7 @@ import {
 
     <div class="setting-group">
       <span class="setting-label-text">Entnahme-Art</span>
-      <div class="segmented segmented--3" role="radiogroup" aria-label="Entnahme-Art">
+      <div class="segmented segmented--3" role="group" aria-label="Entnahme-Art">
         <button
           type="button"
           class="segmented-btn"
@@ -72,17 +72,23 @@ import {
       </span>
     </div>
 
-    <div v-if="withdrawalMode !== 'dynamic'" class="setting-group">
-      <label class="setting-label">
-        <input type="checkbox" v-model="allowCapitalDecay" />
-        <span>Kapital aufzehren erlauben</span>
-      </label>
+    <div class="setting-group">
+      <label class="setting-label-text">Erbe am Ende <span class="muted">(Ziel)</span></label>
+      <div class="setting-row">
+        <input
+          type="number"
+          v-model.number="bequest"
+          min="0"
+          max="10000000"
+          step="5000"
+          aria-label="Ziel-Restkapital / Erbe am Ende in heutiger Kaufkraft"
+        />
+        <span class="setting-value">€</span>
+      </div>
       <span class="setting-help">
-        {{ allowCapitalDecay
-          ? 'Depot wird über die Laufzeit auf 0 € gebracht'
-          : (withdrawalMode === 'real'
-              ? 'Depot wächst nominal mit der Inflation – die Kaufkraft der Substanz bleibt erhalten'
-              : 'Depot bleibt nominal konstant – die reale Substanz schrumpft mit der Inflation') }}
+        {{ bequest > 0
+          ? 'In heutiger Kaufkraft – so viel bleibt im Median am Ende übrig (Erbe), der Rest wird verbraucht'
+          : 'Standard 0 € – das Vermögen wird im Median vollständig aufgebraucht (nichts bleibt liegen)' }}
       </span>
     </div>
 
@@ -177,7 +183,7 @@ import {
           Sinnvolle Voreinstellungen – nur anfassen, wenn du es genauer willst.
         </p>
 
-        <div class="setting-group">
+        <div v-if="withdrawalMode !== 'dynamic'" class="setting-group">
           <label class="setting-label-text">Ziel-Sicherheit</label>
           <div class="setting-row">
             <input type="number" v-model.number="targetSuccessRate" min="50" max="99" step="1" />
@@ -185,7 +191,7 @@ import {
           </div>
           <input type="range" v-model.number="targetSuccessRate" min="50" max="99" step="1" />
           <span class="setting-help">
-            Anteil der simulierten Marktverläufe, in denen der Plan aufgeht. Höher = vorsichtigere Entnahme.
+            Anteil der Märkte, in denen das Erbe-Ziel erreicht wird. 50 % = im Median genau erreicht (Standard). Höher = vorsichtiger: du entnimmst weniger, es bleibt mehr Puffer.
           </span>
         </div>
 

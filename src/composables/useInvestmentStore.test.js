@@ -10,7 +10,7 @@ import {
   inflationRate,
   returnScenario,
   withdrawalPlanYears,
-  allowCapitalDecay,
+  bequest,
   withdrawalReturnRate,
   withdrawalMode,
   pensionMonthly,
@@ -131,7 +131,7 @@ describe('share-link round-trip', () => {
     reinvestGains.value = false;
     inflationRate.value = 3.3;
     withdrawalPlanYears.value = 40;
-    allowCapitalDecay.value = false;
+    bequest.value = 25000;
     withdrawalReturnRate.value = 5.5;
     withdrawalMode.value = 'nominal';
     pensionMonthly.value = 1800;
@@ -157,7 +157,7 @@ describe('share-link round-trip', () => {
 
     // Scramble everything, then restore from the link.
     initialCapital.value = 1; durationYears.value = 1; reinvestGains.value = true;
-    inflationRate.value = 0; withdrawalPlanYears.value = 1; allowCapitalDecay.value = true;
+    inflationRate.value = 0; withdrawalPlanYears.value = 1; bequest.value = 0;
     withdrawalReturnRate.value = 0; withdrawalMode.value = 'dynamic'; pensionMonthly.value = 0;
     pensionStartAge.value = 67; withdrawalStartAge.value = 60; pensionHasChildren.value = true;
     bridgeIncome.value = false; withdrawalVolatility.value = 15; targetSuccessRate.value = 90;
@@ -171,7 +171,7 @@ describe('share-link round-trip', () => {
     expect(reinvestGains.value).toBe(false);
     expect(inflationRate.value).toBe(3.3);
     expect(withdrawalPlanYears.value).toBe(40);
-    expect(allowCapitalDecay.value).toBe(false);
+    expect(bequest.value).toBe(25000);
     expect(withdrawalReturnRate.value).toBe(5.5);
     expect(withdrawalMode.value).toBe('nominal');
     expect(pensionMonthly.value).toBe(1800);
@@ -200,7 +200,7 @@ describe('share-link round-trip', () => {
     const keys = Object.keys(serializeState());
     // Snapshot of the contract — bump this when a setting is intentionally added.
     expect(keys.sort()).toEqual([
-      'acd', 'bi', 'cost', 'dy', 'ic', 'ir', 'pm', 'phc', 'psa', 'rg',
+      'bq', 'bi', 'cost', 'dy', 'ic', 'ir', 'pm', 'phc', 'psa', 'rg',
       'rsc', 'tr', 'tsr', 'vol', 'vpw', 'wm', 'wpy', 'wrr', 'wsa', 'yp',
     ].sort());
   });

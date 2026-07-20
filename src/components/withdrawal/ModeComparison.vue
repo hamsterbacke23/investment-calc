@@ -69,8 +69,10 @@ const select = (m) => { withdrawalMode.value = m; };
       </table>
     </div>
     <p class="compare-note">
-      Zeile anklicken wechselt die Strategie. Dynamisch startet höher und zehrt das Kapital auf
-      (Restkapital ~0), kostet aber schwankendes Einkommen; konstante Modi lassen mehr übrig.
+      Zeile anklicken wechselt die Strategie. Alle Modi zielen auf dasselbe Erbe am Ende –
+      Dynamisch trifft es auf jedem Marktpfad (dafür schwankt das Einkommen); die konstanten
+      Modi zahlen fix, treffen die Null aber nur im Median (~50 %): mal bleibt mehr, mal geht
+      das Geld früher aus.
     </p>
   </section>
 </template>

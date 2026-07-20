@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { allowCapitalDecay } from '../../composables/useInvestmentStore.js';
+import { bequest } from '../../composables/useInvestmentStore.js';
 import { withdrawalTaxInfo } from '../../composables/useWithdrawalPlan.js';
 import { formatEUR, formatNumber } from '../../utils/tax.js';
 
@@ -45,10 +45,10 @@ const reach = computed(() => {
 // One short note describing what happens to the remaining capital.
 const capitalNote = computed(() => {
   const t = info.value;
-  if (t.isDynamic) return 'Ziel erreicht: planmäßig aufgezehrt, statt reich zu sterben';
+  const hasBequest = bequest.value > 0;
+  if (t.isDynamic) return hasBequest ? 'planmäßig bis aufs Ziel-Erbe reduziert' : 'planmäßig aufgezehrt, statt reich zu sterben';
   if (t.depletedEarly) return 'in ungünstigen Märkten vorzeitig erschöpft';
-  if (allowCapitalDecay.value) return 'Verzehr erlaubt – Puffer bleibt im Normalfall';
-  return t.mode === 'real' ? 'real erhalten' : 'nominal erhalten';
+  return hasBequest ? 'im Median bleibt ~das Ziel-Erbe übrig' : 'im Median vollständig verbraucht';
 });
 
 // Plain-language headline, split into parts so the € amounts can share the same
@@ -126,9 +126,9 @@ const shapeNote = computed(() => {
       </template>
 
       <p v-if="info.infeasible" class="infeasible-note">
-        Ziel mit diesen Parametern nicht erreichbar – selbst ohne Entnahme bleibt das Kapital
-        nicht mit {{ info.targetSuccess }} % Sicherheit erhalten. Senke die Ziel-Sicherheit oder
-        erlaube „Kapital aufzehren".
+        Ziel mit diesen Parametern nicht erreichbar – selbst ohne Entnahme wird das Erbe-Ziel
+        nicht mit {{ info.targetSuccess }} % Sicherheit erreicht. Senke die Ziel-Sicherheit oder
+        das Erbe am Ende.
       </p>
 
       <dl class="plan-facts">
