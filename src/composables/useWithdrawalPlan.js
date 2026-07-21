@@ -10,7 +10,6 @@ import {
   pensionHasChildren,
   bridgeIncome,
   withdrawalVolatility,
-  targetSuccessRate,
   etfCostRate,
   vpwReturn,
   durationYears,
@@ -239,13 +238,14 @@ export function computeWithdrawalPlan(modeOverride) {
   // withdrawal; the actual returns come from the Monte-Carlo distribution above.
   const g = vpwReturn.value / 100;
 
-  // Ziel-Restkapital / Erbe (heutige Kaufkraft) → nominaler Zielwert am Laufzeitende.
-  // Feste Modi lösen die Entnahme so, dass targetSuccess % der Pfade ≥ Erbe enden
-  // (Standard 50 % → der Median landet genau beim Erbe). Dynamisch zieht den
-  // Überschuss über den (inflationsmitwachsenden) Erbe-Boden bis auf diesen herunter.
+  // „Rest am Ende" (heutige Kaufkraft) → nominaler Zielwert am Laufzeitende. Feste Modi
+  // zielen den MEDIAN genau auf diesen Rest (50. Perzentile), damit „Rest = 0" wirklich
+  // bei ~0 landet. Die angezeigte „reicht es?"-Wahrscheinlichkeit ergibt sich daraus und
+  // steigt, je mehr Rest man stehen lässt. Dynamisch zieht den Überschuss über den
+  // (inflationsmitwachsenden) Rest-Boden bis auf diesen herunter.
   const bequestNominalEnd = bequestReal * Math.pow(1 + i, durationYears.value + n - 1);
   const targetEnd = isDynamic ? 0 : bequestNominalEnd;
-  const targetSuccess = targetSuccessRate.value / 100;
+  const targetSuccess = 0.5;
 
   // Net pension per plan year (deterministic, layered on top — never part of the
   // amortised depot), plus the real deflator for that year.
@@ -294,8 +294,12 @@ export function computeWithdrawalPlan(modeOverride) {
     infeasible = zeroOk / PATHS < targetSuccess - 0.005;
   }
 
-  // --- Fan pass: depot balance + (for VPW) net real income across all paths ---
+  // --- Fan pass: depot balance + net income across all paths ---
   const balancesByYear = Array.from({ length: n }, () => new Float64Array(PATHS));
+  // Net nominal depot income per year per path → the income chart is driven by the
+  // per-year MEDIAN of this (a smooth deterministic path would spend dry earlier than
+  // the median and make a "constant" plan look like it slopes down).
+  const netNomByYear = Array.from({ length: n }, () => new Float64Array(PATHS));
   const incomeByYear = isDynamic
     ? Array.from({ length: n }, () => new Float64Array(PATHS))
     : null;
@@ -309,6 +313,7 @@ export function computeWithdrawalPlan(modeOverride) {
     const res = simulate(monthlyW1, ctx, shocks[p], { balances: tmpBal, income: tmpInc });
     for (let y = 0; y < n; y++) {
       balancesByYear[y][p] = tmpBal[y];
+      netNomByYear[y][p] = tmpInc[y];
       if (incomeByYear) {
         // total net real income = depot net withdrawal + net pension, deflated.
         const ri = (tmpInc[y] + pensionNetNominalOf(y + 1)) / realFactorOf(y + 1);
@@ -318,12 +323,14 @@ export function computeWithdrawalPlan(modeOverride) {
     }
     if (worstDrops) worstDrops[p] = worst5yrDrop(tmpRealInc, n);
     reach[p] = res.depletionYear === 0 ? n + 1 : res.depletionYear;
-    if (isSuccess(res, targetEnd)) successCount++;
+    if (res.survived) successCount++; // P(Geld reicht bis zum Ende — läuft nicht vorzeitig leer)
   }
 
   const fanBands = [];
+  const medNetNom = new Float64Array(n); // per-year median net nominal depot income
   for (let y = 0; y < n; y++) {
     const sorted = balancesByYear[y].slice().sort();
+    medNetNom[y] = percentile(netNomByYear[y].slice().sort(), 50);
     fanBands.push({
       year: y + 1,
       age: withdrawalStartAge.value + y,
@@ -385,10 +392,16 @@ export function computeWithdrawalPlan(modeOverride) {
     vpwLateAge = band.age;
   }
 
-  // --- Representative (median-path) income breakdown drives the income bars ---
+  // --- Income breakdown drives the income bars. Net depot income & depot balance are
+  // the per-year MEDIAN across all market paths (so a "constant" plan actually reads
+  // constant and matches the median reach); gross withdrawal / realised gain / tax stay
+  // from the smooth median-growth path for the lifetime-tax figures. ---
   const { rows: rawRows } = simulate(monthlyW1, ctx, null, { detailed: true });
 
   const rows = rawRows.map((r) => {
+    const y = r.year - 1;
+    const netNom = medNetNom[y];
+    const medBalance = fanBands[y].p50;
     const absoluteYearOffset = durationYears.value + (r.year - 1);
     const realFactor = Math.pow(1 + i, absoluteYearOffset);
 
@@ -396,18 +409,18 @@ export function computeWithdrawalPlan(modeOverride) {
     const pensionGrossNominal = pensionActive ? pmToday * realFactor * 12 : 0;
     const pensionNetNominal = pensionGrossNominal * pNet.factor;
 
-    const totalNetNominal = r.net + pensionNetNominal;
+    const totalNetNominal = netNom + pensionNetNominal;
 
     return {
       year: r.year,
       age: withdrawalStartAge.value + (r.year - 1),
-      balance: Math.round(r.balance),
+      balance: Math.round(medBalance),
       withdrawal: Math.round(r.withdrawal),
       returns: Math.round(r.returns),
       realizedGain: Math.round(r.realizedGain),
       tax: Math.round(r.tax),
       taxReal: Math.round(r.tax / realFactor),
-      net: Math.round(r.net),
+      net: Math.round(netNom),
       withdrawalReal: Math.round(r.withdrawal / realFactor),
       pension: Math.round(pensionNetNominal),
       pensionGross: Math.round(pensionGrossNominal),
@@ -415,9 +428,9 @@ export function computeWithdrawalPlan(modeOverride) {
       pensionActive,
       totalNet: Math.round(totalNetNominal),
       totalNetReal: Math.round(totalNetNominal / realFactor),
-      netReal: Math.round(r.net / realFactor),
+      netReal: Math.round(netNom / realFactor),
       pensionReal: Math.round(pensionNetNominal / realFactor),
-      depleted: r.balance <= 0,
+      depleted: medBalance <= 0,
     };
   });
 
@@ -465,7 +478,7 @@ function emptySummary() {
     mode: withdrawalMode.value,
     pensionStarts: null, pensionStartAge: pensionStartAge.value,
     pensionMonthlyStart: 0, pensionGrossMonthlyStart: 0, hasPension: pensionMonthly.value > 0,
-    successRate: 0, targetSuccess: targetSuccessRate.value,
+    successRate: 0,
     medianReachAge: 0, p10ReachAge: 0, lastsFullHorizon: false, horizonEndAge: 0,
     withdrawalRatePct: '0.0',
     guaranteedMonthlyReal: 0, atRiskMonthlyReal: 0,
@@ -574,7 +587,6 @@ function buildSummary(d) {
     hasPension: pmToday > 0,
     // --- Monte-Carlo headline figures ---
     successRate: Math.round(d.successRate),
-    targetSuccess: targetSuccessRate.value,
     medianReachAge,
     p10ReachAge,
     horizonEndAge: withdrawalStartAge.value + n - 1,
@@ -641,7 +653,7 @@ watch(
   [
     finalBalance, totalInvested, bequest, withdrawalPlanYears, withdrawalReturnRate,
     withdrawalMode, pensionMonthly, pensionStartAge, withdrawalStartAge, pensionHasChildren,
-    bridgeIncome, withdrawalVolatility, targetSuccessRate, etfCostRate, vpwReturn,
+    bridgeIncome, withdrawalVolatility, etfCostRate, vpwReturn,
     durationYears, inflationRate,
   ],
   () => {

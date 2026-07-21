@@ -9,8 +9,8 @@ const info = computed(() => withdrawalTaxInfo.value);
 // How safe is the plan? Drives the colour of the headline success number.
 const successTone = computed(() => {
   const s = info.value.successRate;
-  if (s >= info.value.targetSuccess) return 'positive';
-  if (s >= info.value.targetSuccess - 10) return 'neutral';
+  if (s >= 75) return 'positive';
+  if (s >= 50) return 'neutral';
   return 'warn';
 });
 
@@ -45,10 +45,9 @@ const reach = computed(() => {
 // One short note describing what happens to the remaining capital.
 const capitalNote = computed(() => {
   const t = info.value;
-  const hasBequest = bequest.value > 0;
-  if (t.isDynamic) return hasBequest ? 'planmäßig bis aufs Ziel-Erbe reduziert' : 'planmäßig aufgezehrt, statt reich zu sterben';
-  if (t.depletedEarly) return 'in ungünstigen Märkten vorzeitig erschöpft';
-  return hasBequest ? 'im Median bleibt ~das Ziel-Erbe übrig' : 'im Median vollständig verbraucht';
+  const hasRest = bequest.value > 0;
+  if (t.isDynamic) return hasRest ? 'planmäßig bis auf den Ziel-Rest reduziert' : 'planmäßig aufgezehrt, statt reich zu sterben';
+  return hasRest ? '≈ dein Ziel-Rest im Median' : 'im Median vollständig aufgebraucht';
 });
 
 // Plain-language headline, split into parts so the € amounts can share the same
@@ -118,17 +117,16 @@ const shapeNote = computed(() => {
         </p>
       </template>
       <template v-else>
-        <label title="Anteil der 1.000 simulierten Marktverläufe, in denen die feste Entnahme die ganze Laufzeit durchhält.">Plan-Sicherheit</label>
+        <label title="Anteil der 1.000 simulierten Marktverläufe, in denen die feste Entnahme die ganze Laufzeit durchhält (das Geld also nicht vorzeitig ausgeht).">Reicht das Geld?</label>
         <p class="safety-pct" :class="`success--${successTone}`">{{ info.successRate }} %</p>
         <p class="safety-caption">
-          aus 1.000 simulierten Marktverläufen · Ziel {{ info.targetSuccess }} %
+          Wahrscheinlichkeit, dass es die vollen {{ info.lastYear }} Jahre reicht · mehr Rest stehen lassen = sicherer
         </p>
       </template>
 
       <p v-if="info.infeasible" class="infeasible-note">
-        Ziel mit diesen Parametern nicht erreichbar – selbst ohne Entnahme wird das Erbe-Ziel
-        nicht mit {{ info.targetSuccess }} % Sicherheit erreicht. Senke die Ziel-Sicherheit oder
-        das Erbe am Ende.
+        Ziel-Rest mit diesen Parametern nicht erreichbar – selbst ohne Entnahme bleibt im Median
+        weniger übrig. Senke den Rest am Ende.
       </p>
 
       <dl class="plan-facts">

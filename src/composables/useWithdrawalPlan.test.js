@@ -62,16 +62,16 @@ describe('VPW amortisation rate', () => {
 });
 
 describe('Monte-Carlo withdrawal engine', () => {
-  it('solves a feasible plan close to the target success rate', () => {
+  it('solves a feasible median-at-Rest plan (~half the paths last the full horizon)', () => {
     const { summary, rows, fanBands } = computeWithdrawalPlan();
     expect(rows).toHaveLength(30);
     expect(fanBands).toHaveLength(30);
     expect(summary.monthlyGross).toBeGreaterThan(0);
-    // 90 % target → solved success within a few percent of it.
-    expect(Math.abs(summary.successRate - 90)).toBeLessThanOrEqual(5);
-    // Sane withdrawal rate for 100 % equity at 90 % over 30y (well under 6 %).
+    // Rest = 0 → the median lands at ~0, so roughly half the paths last the full horizon.
+    expect(Math.abs(summary.successRate - 50)).toBeLessThanOrEqual(15);
+    // Spending down to ~0 → a higher but still sane withdrawal rate.
     expect(parseFloat(summary.withdrawalRatePct)).toBeGreaterThan(1);
-    expect(parseFloat(summary.withdrawalRatePct)).toBeLessThan(6);
+    expect(parseFloat(summary.withdrawalRatePct)).toBeLessThan(9);
     expect(summary.infeasible).toBe(false);
   });
 
@@ -83,18 +83,9 @@ describe('Monte-Carlo withdrawal engine', () => {
     expect(b.summary.endBalance).toBe(a.summary.endBalance);
   });
 
-  it('a higher target success rate lowers the sustainable withdrawal', () => {
-    targetSuccessRate.value = 75;
-    const low = computeWithdrawalPlan().summary.monthlyGross;
-    targetSuccessRate.value = 95;
-    const high = computeWithdrawalPlan().summary.monthlyGross;
-    expect(high).toBeLessThan(low);
-  });
-
-  it('flags an infeasible real full-substance bequest instead of returning 0 €', () => {
-    bequest.value = 500000; // preserve the full real substance
+  it('flags an unreachable Rest target instead of returning 0 €', () => {
+    bequest.value = 2_000_000; // far more than the median could ever leave
     withdrawalMode.value = 'real';
-    targetSuccessRate.value = 90;
     const { summary } = computeWithdrawalPlan();
     expect(summary.infeasible).toBe(true);
   });
@@ -106,18 +97,14 @@ describe('Monte-Carlo withdrawal engine', () => {
     expect(summary.monthlyGross).toBeGreaterThan(0);
   });
 
-  it('with bequest 0 and a 50 % target the median lands at ~0 (truly consumed)', () => {
+  it('with Rest 0 the median lands at ~0 (truly consumed) at a ~coin-flip success prob', () => {
     bequest.value = 0;
     withdrawalMode.value = 'nominal';
-    targetSuccessRate.value = 50;
-    const consume = computeWithdrawalPlan().summary;
+    const { summary } = computeWithdrawalPlan();
     // Median end capital is a small fraction of the €500k start — actually consumed.
-    expect(consume.endBalance).toBeLessThan(500000 * 0.1);
-    // A cautious 90 % target instead leaves a large buffer and pays out less.
-    targetSuccessRate.value = 90;
-    const cautious = computeWithdrawalPlan().summary;
-    expect(cautious.endBalance).toBeGreaterThan(consume.endBalance);
-    expect(cautious.monthlyGross).toBeLessThan(consume.monthlyGross);
+    expect(summary.endBalance).toBeLessThan(500000 * 0.1);
+    // Spending to ~0 → roughly a coin-flip that it lasts the full horizon.
+    expect(summary.successRate).toBeLessThanOrEqual(65);
   });
 
   it('a higher bequest target lowers the sustainable withdrawal', () => {
@@ -142,9 +129,13 @@ describe('Monte-Carlo withdrawal engine', () => {
   });
 
   it('dynamic (VPW) draws the depot down to ~0 and yields an income band', () => {
+    // A real plan that leaves a big Rest ends well above 0 ...
+    bequest.value = 300000;
     withdrawalMode.value = 'real';
     const real = computeWithdrawalPlan();
 
+    // ... whereas dynamic (Rest 0) amortises the depot down to ~0.
+    bequest.value = 0;
     withdrawalMode.value = 'dynamic';
     const dyn = computeWithdrawalPlan();
 
@@ -152,7 +143,7 @@ describe('Monte-Carlo withdrawal engine', () => {
     // Income varies by market path → a real P10..P90 band with genuine spread.
     expect(dyn.incomeBands.length).toBe(30);
     expect(dyn.incomeBands[10].p90).toBeGreaterThan(dyn.incomeBands[10].p10);
-    // VPW spends the depot down to ~0 by the horizon — far below constant-real.
+    // VPW spends the depot down to ~0 by the horizon — far below the buffered real plan.
     expect(dyn.summary.endBalance).toBeLessThan(real.summary.endBalance);
     expect(dyn.summary.endBalance).toBeLessThan(500000 * 0.05);
     expect(dyn.summary.endBalanceReal).toBeLessThan(real.summary.endBalanceReal);

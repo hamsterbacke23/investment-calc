@@ -67,8 +67,9 @@ export const bridgeIncome = ref(false);
 // --- Monte-Carlo / advanced (sensible defaults, hidden behind "Erweiterte Einstellungen") ---
 // Annual volatility (stdev) of the depot return — drives the spread of scenarios.
 export const withdrawalVolatility = ref(15);
-// Target percentile for the fixed-withdrawal solve: solve so this share of paths
-// ends ≥ the bequest. Default 50 % → the median lands exactly at the bequest.
+// DEPRECATED (derzeit ungenutzt): früher der Ziel-Sicherheits-Regler. Feste Modi zielen
+// jetzt fest auf den Median des „Rest am Ende", daher kein eigener Regler mehr. Bleibt nur
+// für die Rückwärtskompatibilität alter Share-Links / Scenarios im Serialisierungs-Set.
 export const targetSuccessRate = ref(50);
 // All-in annual product cost (TER + spreads), subtracted from the gross return.
 export const etfCostRate = ref(0.2);

@@ -69,7 +69,7 @@ const select = (m) => { withdrawalMode.value = m; };
       </table>
     </div>
     <p class="compare-note">
-      Zeile anklicken wechselt die Strategie. Alle Modi zielen auf dasselbe Erbe am Ende –
+      Zeile anklicken wechselt die Strategie. Alle Modi zielen auf denselben Rest am Ende –
       Dynamisch trifft es auf jedem Marktpfad (dafür schwankt das Einkommen); die konstanten
       Modi zahlen fix, treffen die Null aber nur im Median (~50 %): mal bleibt mehr, mal geht
       das Geld früher aus.

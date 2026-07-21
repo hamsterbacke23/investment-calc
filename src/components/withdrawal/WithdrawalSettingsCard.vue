@@ -10,7 +10,6 @@ import {
   pensionHasChildren,
   bridgeIncome,
   withdrawalVolatility,
-  targetSuccessRate,
   etfCostRate,
   vpwReturn,
 } from '../../composables/useInvestmentStore.js';
@@ -73,7 +72,7 @@ import {
     </div>
 
     <div class="setting-group">
-      <label class="setting-label-text">Erbe am Ende <span class="muted">(Ziel)</span></label>
+      <label class="setting-label-text">Rest am Ende <span class="muted">(Ziel)</span></label>
       <div class="setting-row">
         <input
           type="number"
@@ -81,14 +80,14 @@ import {
           min="0"
           max="10000000"
           step="5000"
-          aria-label="Ziel-Restkapital / Erbe am Ende in heutiger Kaufkraft"
+          aria-label="Rest am Ende / Erbe in heutiger Kaufkraft"
         />
         <span class="setting-value">€</span>
       </div>
       <span class="setting-help">
         {{ bequest > 0
-          ? 'In heutiger Kaufkraft – so viel bleibt im Median am Ende übrig (Erbe), der Rest wird verbraucht'
-          : 'Standard 0 € – das Vermögen wird im Median vollständig aufgebraucht (nichts bleibt liegen)' }}
+          ? 'In heutiger Kaufkraft – so viel bleibt im Median am Ende übrig (z. B. als Erbe). Je mehr, desto sicherer reicht das Geld.'
+          : 'Standard 0 € – im Median wird alles ausgegeben. Mehr stehen lassen = höhere Wahrscheinlichkeit, dass es reicht.' }}
       </span>
     </div>
 
@@ -182,18 +181,6 @@ import {
         <p class="advanced-intro">
           Sinnvolle Voreinstellungen – nur anfassen, wenn du es genauer willst.
         </p>
-
-        <div v-if="withdrawalMode !== 'dynamic'" class="setting-group">
-          <label class="setting-label-text">Ziel-Sicherheit</label>
-          <div class="setting-row">
-            <input type="number" v-model.number="targetSuccessRate" min="50" max="99" step="1" />
-            <span class="setting-value">{{ targetSuccessRate }} %</span>
-          </div>
-          <input type="range" v-model.number="targetSuccessRate" min="50" max="99" step="1" />
-          <span class="setting-help">
-            Anteil der Märkte, in denen das Erbe-Ziel erreicht wird. 50 % = im Median genau erreicht (Standard). Höher = vorsichtiger: du entnimmst weniger, es bleibt mehr Puffer.
-          </span>
-        </div>
 
         <div class="setting-group">
           <label class="setting-label-text">Schwankung (Volatilität)</label>
