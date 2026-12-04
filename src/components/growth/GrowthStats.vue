@@ -1,5 +1,5 @@
 <script setup>
-import { inflationRate, durationYears, returnScenario } from '../../composables/useInvestmentStore.js';
+import { inflationRate, durationYears, returnScenario, withdrawalMode } from '../../composables/useInvestmentStore.js';
 import {
   totalInvested,
   finalBalance,
@@ -58,14 +58,18 @@ const scenarioLabel = { worst: 'Worst Case', avg: 'Mittelwert', best: 'Best Case
   <RouterLink to="/withdrawal" class="withdrawal-cta">
     <div class="cta-text">
       <span class="cta-label">Entnahmephase planen</span>
-      <!-- Both strategies in one line, all monthly · net · today's money. -->
-      <span v-if="withdrawalPlan.ready" class="cta-headline">
+      <span v-if="withdrawalPlan.ready && withdrawalMode !== 'dynamic'" class="cta-headline">
         Minimum bis ≈ {{ formatEUR(withdrawalPlan.floor.safeNeed) }} / Monat
         <span class="cta-detail">
           ≈ {{ formatEUR(withdrawalPlan.floor.safeNeedReal) }} heutige Kaufkraft ·
-          hält in 9 von 10 Fällen bis Alter {{ withdrawalPlan.endAge }}, in guten Jahren mehr ·
-          typisch {{ formatEUR(withdrawalPlan.floor.incomeMedian) }}
-          (≈ {{ formatEUR(withdrawalPlan.floor.incomeMedianReal) }} heute) · netto
+          hält in 9 von 10 Fällen bis Alter {{ withdrawalPlan.endAge }}, in guten Jahren mehr · netto
+        </span>
+      </span>
+      <span v-else-if="withdrawalPlan.ready" class="cta-headline">
+        ≈ {{ formatEUR(withdrawalPlan.dynamic.incomeLow).replace(' €', '') }} – {{ formatEUR(withdrawalPlan.dynamic.incomeHigh) }} / Monat
+        <span class="cta-detail">
+          ≈ {{ formatEUR(withdrawalPlan.dynamic.incomeLowReal).replace(' €', '') }} – {{ formatEUR(withdrawalPlan.dynamic.incomeHighReal) }} heutige Kaufkraft ·
+          bis Alter {{ withdrawalPlan.endAge }} · netto
         </span>
       </span>
     </div>

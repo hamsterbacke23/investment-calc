@@ -13,6 +13,7 @@ import {
   withdrawalVolatility,
   etfCostRate,
   durationYears,
+  withdrawalMode,
 } from '../../composables/useInvestmentStore.js';
 import { withdrawalPlan } from '../../composables/useWithdrawalPlan.js';
 import { formatEUR } from '../../utils/tax.js';
@@ -50,6 +51,11 @@ function setPensionAge(e) {
 const plan = computed(() => withdrawalPlan.value);
 const hasPension = computed(() => Number(pensionMonthly.value) > 0);
 const pensionGap = computed(() => pensionStartAge.value - withdrawalStartAge.value);
+// Switch on = 'floor' (minimum secured first), off = purely dynamic.
+const minOn = computed({
+  get: () => withdrawalMode.value !== 'dynamic',
+  set: (v) => { withdrawalMode.value = v ? 'floor' : 'dynamic'; },
+});
 const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
 </script>
 
@@ -58,16 +64,21 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
     <h3>Deine Situation</h3>
 
     <div class="setting-group">
-      <label class="setting-label-text" for="need-input">Monatliches Minimum</label>
-      <div class="setting-row">
-        <input id="need-input" type="number" v-model.number="monthlyNeed" min="0" step="50" inputmode="numeric" />
-        <span class="setting-value">€/Monat</span>
-      </div>
-      <input type="range" v-model.number="monthlyNeed" min="0" max="6000" step="50" aria-label="Monatliches Minimum" />
-      <span class="setting-help">
-        So viel brauchst du mindestens im Monat – netto, in heutigem Geld, inklusive Rente. In guten Jahren
-        darf es mehr sein, darunter soll es nicht fallen. Die Inflation rechnet der Rechner selbst ein.
-      </span>
+      <label class="switch-row">
+        <span class="switch-text">
+          <span class="setting-label-text">Minimum absichern</span>
+          <span class="setting-help">{{ minOn ? 'Darunter soll dein Einkommen nie fallen.' : 'Aus: Einkommen schwankt frei mit der Börse.' }}</span>
+        </span>
+        <input type="checkbox" role="switch" class="switch" v-model="minOn" />
+      </label>
+      <template v-if="minOn">
+        <div class="setting-row">
+          <input id="need-input" type="number" v-model.number="monthlyNeed" min="0" step="50" inputmode="numeric" aria-label="Monatliches Minimum" />
+          <span class="setting-value">€/Monat</span>
+        </div>
+        <input type="range" v-model.number="monthlyNeed" min="0" max="6000" step="50" aria-label="Monatliches Minimum" />
+        <span class="setting-help">Netto, in heutigem Geld, inklusive Rente. Inflation rechnet der Rechner selbst ein.</span>
+      </template>
     </div>
 
     <div class="setting-group">
@@ -164,7 +175,7 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
         </div>
 
         <div class="setting-group">
-          <label class="setting-label-text">Rest am Ende <span class="muted">(nur dynamisch)</span></label>
+          <label class="setting-label-text">Rest am Ende</label>
           <div class="setting-row">
             <input
               type="number"
@@ -176,16 +187,16 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
             <span class="setting-value">€</span>
           </div>
           <span class="setting-help">
-            In heutigem Geld, z. B. als Erbe. Die dynamische Entnahme verbraucht dann nur das Vermögen darüber.
+            In heutigem Geld, z. B. als Erbe. Entnommen wird nur das Vermögen darüber.
           </span>
         </div>
 
         <label
-          v-if="hasPension && pensionGap > 0"
+          v-if="!minOn && hasPension && pensionGap > 0"
           class="setting-label setting-label--inline"
         >
           <input type="checkbox" v-model="bridgeIncome" />
-          <span>Ohne Minimum: Einkommen über Rentenbeginn glätten</span>
+          <span>Einkommen über Rentenbeginn glätten</span>
           <span class="setting-hint">– Depot zahlt die Rente bis {{ pensionStartAge }} vor</span>
         </label>
       </div>

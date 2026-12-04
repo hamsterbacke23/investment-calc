@@ -18,10 +18,9 @@ const chartData = computed(() => {
 });
 
 const caption = computed(() => {
-  const who = withdrawalMode.value === 'dynamic' ? 'Ohne Minimum' : 'Mit Minimum';
   return chartMode.value === 'income'
-    ? `${who} · Alter · Monatseinkommen netto, nominal${plan.value.hasPension ? ' (inkl. Rente)' : ''} — Linie: Median, Flächen: Spanne aus 1.000 Börsenverläufen; Tooltip zeigt zusätzlich die heutige Kaufkraft`
-    : `${who} · Alter · Depotwert nominal — Linie: Median, Flächen: Spanne aus 1.000 Börsenverläufen; Tooltip zeigt zusätzlich die heutige Kaufkraft`;
+    ? `Alter · Monatseinkommen netto, nominal${plan.value.hasPension ? ' (inkl. Rente)' : ''} — Linie: Median, Flächen: Spanne aus 1.000 Börsenverläufen; Tooltip zeigt zusätzlich die heutige Kaufkraft`
+    : `Alter · Depotwert nominal — Linie: Median, Flächen: Spanne aus 1.000 Börsenverläufen; Tooltip zeigt zusätzlich die heutige Kaufkraft`;
 });
 
 const ageLabel = (d) => String(d.age);
@@ -39,26 +38,6 @@ const ageLabel = (d) => String(d.age);
 
       <template v-if="plan.ready">
         <div class="chart-head" role="group" aria-label="Diagramm-Ansicht">
-          <div class="segmented segmented--compact">
-            <button
-              type="button"
-              class="segmented-btn"
-              :class="{ active: withdrawalMode === 'floor' }"
-              :aria-pressed="withdrawalMode === 'floor'"
-              @click="withdrawalMode = 'floor'"
-            >
-              Mit Minimum
-            </button>
-            <button
-              type="button"
-              class="segmented-btn"
-              :class="{ active: withdrawalMode === 'dynamic' }"
-              :aria-pressed="withdrawalMode === 'dynamic'"
-              @click="withdrawalMode = 'dynamic'"
-            >
-              Ohne Minimum
-            </button>
-          </div>
           <div class="segmented segmented--compact">
             <button
               type="button"
@@ -85,7 +64,7 @@ const ageLabel = (d) => String(d.age);
           :data="chartData"
           :variant="chartMode"
           :x-label-fn="ageLabel"
-          ref-label="Minimum (mit Inflation)"
+          :ref-label="withdrawalMode === 'dynamic' ? '' : 'Minimum (mit Inflation)'"
           :caption="caption"
         />
       </template>

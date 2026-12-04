@@ -33,7 +33,7 @@ const hoverLeave = (e) => { if (e.pointerType === 'mouse') activeYear.value = nu
 
 const currentYear = new Date().getFullYear();
 
-const hasRef = computed(() => props.data.some((d) => d.ref > 0));
+const hasRef = computed(() => !!props.refLabel && props.data.some((d) => d.ref > 0));
 const maxScale = computed(() =>
   Math.max(1, ...props.data.map((d) => Math.max(d.p90, hasRef.value ? (d.ref || 0) * 1.08 : 0))),
 );
