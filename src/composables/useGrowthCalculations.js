@@ -1,4 +1,5 @@
 import { computed } from 'vue';
+import { niceMax } from '../utils/scale.js';
 import {
   initialCapital,
   durationYears,
@@ -98,9 +99,9 @@ export const maxBalance = computed(() => Math.max(...calculateData.value.map((x)
 // Chart scale must also fit the best-case line so the band never clips.
 export const growthChartMax = computed(() => {
   const selected = calculateData.value.map((x) => x.balance);
-  if (!hasReturnBand.value) return Math.max(1, ...selected);
+  if (!hasReturnBand.value) return niceMax(Math.max(1, ...selected));
   const best = projectionBand.value.best.map((x) => x.balance);
-  return Math.max(1, ...selected, ...best);
+  return niceMax(Math.max(1, ...selected, ...best));
 });
 
 // Sum of what the projection actually deposited. Derived from the projection

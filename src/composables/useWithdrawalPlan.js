@@ -30,7 +30,8 @@ import { normalShockMatrix } from '../utils/random.js';
 // =============================================================================
 // Entnahmephase — two strategies, always computed side by side. Both sell a share
 // of the CURRENT depot each year (VPW), sized so the depot is used up exactly at
-// the planning age:
+// the planning age. The withdrawal is set at the START of each year from the depot
+// value then (what a person can actually do), the rest stays invested:
 //
 //   MIT MINIMUM (floor)   Floor + upside: first the money for your monthly minimum
 //                         (net, today's purchasing power, on top of the pension) up
@@ -72,6 +73,14 @@ export function vpwRate(g, remaining) {
   if (N <= 1) return 1;
   const r = Math.abs(g) < 1e-9 ? 1 / N : g / (1 - Math.pow(1 + g, -N));
   return Math.min(1, Math.max(0, r));
+}
+
+// Same, for a withdrawal at the START of each year (annuity due): what you take
+// now doesn't earn the year's return, so the share is smaller by 1/(1+g).
+export function vpwRateStart(g, remaining) {
+  const N = Math.max(1, remaining);
+  if (N <= 1) return 1;
+  return Math.min(1, vpwRate(g, N) / (1 + g));
 }
 
 // --- Taxes on one year's sale ------------------------------------------------
@@ -205,38 +214,65 @@ function simulate(ctx, shockRow, mode, needReal, out) {
   let depot = ctx.depot0;
   let basis = ctx.basis0;
   let shortYear = 0;
+  let vorabPrev = 0; // last year's Vorabpauschale — taxed in January of this year
 
   const reserveReal = mode === 'floor' ? floorReserve(ctx, needReal) : null;
 
   for (let Y = 1; Y <= n; Y++) {
     const y = Y - 1;
-    const depotStart = depot;
-    const grown = depot * Math.exp(driftLog + sigma * (shockRow ? shockRow[y] : 0));
-    const vorab = vorabpauschale(depotStart, grown - depotStart);
-    const gainFrac = grown > basis ? (grown - basis) / grown : 0;
-    const tfVorab = vorab * PARTIAL;
+    // January: the bank settles last year's Vorabpauschale (Pauschbetrag first);
+    // taxed Vorabpauschale raises the basis (§19 InvStG — no double taxation).
+    const tfVorab = vorabPrev * PARTIAL;
     const freeLeft = Math.max(0, FREIBETRAG - tfVorab);
     const vorabTax = Math.max(0, tfVorab - FREIBETRAG) * TAX_RATE;
+    depot = Math.max(0, depot - vorabTax);
+    basis += vorabPrev;
+    const gainFrac = depot > basis ? (depot - basis) / depot : 0;
 
+    // Then the year's withdrawal is fixed from the CURRENT depot — the rule a
+    // person follows: read the depot, take the age's percentage (+ minimum).
+    const rate = vpwRateStart(g, n - y);
     let planned;
     let minSale = 0;
+    let reserve = 0;
     if (mode === 'floor') {
       const netTarget = Math.max(0, needReal * 12 * rf[y] - pension[y]);
       minSale = netTarget > 0 ? grossForNet(netTarget, gainFrac, freeLeft) : 0;
       // Capital needed for this and all later years' minimum, in this year's €.
-      const reserve = reserveReal[y] * rf[y];
-      planned = minSale + Math.max(0, grown - floors[y] - reserve) * vpwRate(g, n - y);
+      reserve = reserveReal[y] * rf[y];
+      planned = minSale + Math.max(0, depot - floors[y] - reserve) * rate;
     } else {
-      planned = Math.max(0, grown - floors[y]) * vpwRate(g, n - y) + bridge[y];
+      planned = Math.max(0, depot - floors[y]) * rate + bridge[y];
     }
-    const sale = Math.min(planned, Math.max(0, grown));
+    const sale = Math.min(planned, depot);
     const realized = sale * gainFrac;
     const saleTax = Math.max(0, realized * PARTIAL - freeLeft) * TAX_RATE;
-    // Proportional average-cost method; taxed Vorabpauschale raises the basis
-    // (§19 InvStG — no double taxation on the later sale).
-    basis = Math.max(0, basis - (sale - realized)) + vorab;
-    depot = Math.max(0, grown - sale - vorabTax);
+    basis = Math.max(0, basis - (sale - realized)); // proportional average cost
     if (!shortYear && sale < minSale - 0.5) shortYear = Y;
+
+    // Year-1 breakdown (nominal, annual) — deterministic: it only uses depot0.
+    if (out && out.first && y === 0) {
+      const minNet = mode === 'floor' ? Math.max(0, needReal * 12 * rf[0] - pension[0]) : 0;
+      const totalNet = sale - saleTax + pension[0];
+      Object.assign(out.first, {
+        reserve,
+        free: Math.max(0, depot - floors[0] - reserve),
+        rate,
+        minNet,
+        pension: pension[0],
+        bridge: bridge[0],
+        tax: saleTax,
+        totalNet,
+        varNet: Math.max(0, totalNet - pension[0] - minNet),
+        // The dynamic part before tax: rate × free capital (+ bridge pre-payment).
+        varGross: Math.max(0, Math.min(sale, planned) - minSale),
+      });
+    }
+
+    // The rest stays invested for the year.
+    const after = depot - sale;
+    depot = after * Math.exp(driftLog + sigma * (shockRow ? shockRow[y] : 0));
+    vorabPrev = vorabpauschale(after, depot - after);
 
     if (out) {
       out.income[y] = (sale - saleTax + pension[y]) / rf[y] / 12;
@@ -308,18 +344,53 @@ function runStrategy(ctx, mode, needReal) {
   // pre-payment and the need for that year — all nominal — for chart and tooltip.
   const incomeBands = bandsOf(incomeByYear, startAge, ctx.rf, (y) => ({
     pension: Math.round(ctx.pension[y] / 12),
-    rate: mode === 'dynamic' ? vpwRate(ctx.g, n - y) : null,
+    rate: mode === 'dynamic' ? vpwRateStart(ctx.g, n - y) : null,
     bridgePrepay: mode === 'dynamic' ? Math.round(ctx.bridge[y] / 12) : 0,
     ref: Math.round(needReal * ctx.rf[y]),
   }));
   const wealthBands = bandsOf(wealthByYear, startAge, ctx.rf);
+  // First plan year on the median market path, split into its parts (monthly).
+  const f = {};
+  simulate(ctx, null, mode, needReal, { income: new Float64Array(n), wealth: new Float64Array(n), first: f });
+  const rf0 = ctx.rf[0];
+  const m = (v) => Math.round(v / 12);
+  const mr = (v) => Math.round(v / 12 / rf0);
+  const first = {
+    total: m(f.totalNet), totalReal: mr(f.totalNet),
+    min: m(f.minNet), minReal: mr(f.minNet),
+    market: m(f.varGross), marketReal: mr(f.varGross),
+    // Tax the bank withholds on the dynamic part (the minimum is net already).
+    marketTax: m(f.varGross) - m(f.varNet),
+    taxShare: f.varGross > 0 ? (f.varGross - f.varNet) / f.varGross : 0,
+    pension: m(f.pension), pensionReal: mr(f.pension),
+    tax: m(f.tax),
+    ratePct: f.rate * 100,
+    free: Math.round(f.free), freeReal: Math.round(f.free / rf0),
+    reserve: Math.round(f.reserve), reserveReal: Math.round(f.reserve / rf0),
+  };
   const pooledSorted = pooled.sort();
   const pooledNomSorted = pooledNom.sort();
   const reachSorted = reachAge.sort();
   const endRf = ctx.rf[n - 1];
   const medianEndReal = Math.round(percentile(wealthByYear[n - 1].slice().sort(), 50));
 
+  // The yearly rule to follow in real life: read the depot once a year, take the
+  // age's percentage of what's free (above the reserve / Rest), add the minimum.
+  const reserveArr = mode === 'floor' ? floorReserve(ctx, needReal) : null;
+  const rule = Array.from({ length: n }, (_, y) => ({
+    age: startAge + y,
+    ratePct: vpwRateStart(ctx.g, n - y) * 100,
+    reserve: reserveArr ? Math.round(reserveArr[y] * ctx.rf[y]) : 0,
+    minMonthly: mode === 'floor' ? Math.round(Math.max(0, needReal * 12 * ctx.rf[y] - ctx.pension[y]) / 12) : 0,
+    keep: Math.round(ctx.floors[y]),
+    bridgeMonthly: mode === 'dynamic' ? Math.round(ctx.bridge[y] / 12) : 0,
+    pensionMonthly: Math.round(ctx.pension[y] / 12),
+    depotTypical: Math.round(y === 0 ? ctx.depot0 : wealthBands[y - 1].p50),
+  }));
+
   return {
+    first,
+    rule,
     incomeBands,
     wealthBands,
     neverShortPct: (neverShort / PATHS) * 100,
@@ -406,7 +477,7 @@ export function computeWithdrawalPlan() {
     hasPension: ctx.pNet.monthly > 0,
     bridgeActive: ctx.bridgeActive,
     bequestReal: ctx.bequestReal,
-    startRatePct: vpwRate(ctx.g, ctx.n) * 100,
+    startRatePct: vpwRateStart(ctx.g, ctx.n) * 100,
     vpwReturnPct: ctx.g * 100,
     floor: {
       ...floor,

@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { formatEUR, formatCompactEUR } from '../utils/tax.js';
+import { niceMax } from '../utils/scale.js';
 import FanTooltipContent from './FanTooltipContent.vue';
 
 // Depot-balance uncertainty cone from the Monte-Carlo simulation: a shaded
@@ -35,7 +36,7 @@ const currentYear = new Date().getFullYear();
 
 const hasRef = computed(() => !!props.refLabel && props.data.some((d) => d.ref > 0));
 const maxScale = computed(() =>
-  Math.max(1, ...props.data.map((d) => Math.max(d.p90, hasRef.value ? (d.ref || 0) * 1.08 : 0))),
+  niceMax(Math.max(1, ...props.data.map((d) => Math.max(d.p90, hasRef.value ? (d.ref || 0) * 1.08 : 0)))),
 );
 // Nominal € → today's purchasing power for the tooltip (rf = that year's deflator).
 const real = (d, v) => formatEUR(d.rf ? v / d.rf : v);

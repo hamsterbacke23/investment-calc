@@ -113,13 +113,13 @@ const onMax = (p) => { if (p.rateMax < p.rateMin) p.rateMax = p.rateMin; };
       <div v-if="p.customDuration" class="year-range-row">
         <div class="small-label-input">
           <label>Ab Jahr</label>
-          <input type="number" v-model.number="p.startYear" min="1" :max="p.endYear" class="year-input" />
+          <input aria-label="Ab Jahr" type="number" v-model.number="p.startYear" min="1" :max="p.endYear" class="year-input" />
         </div>
         <div class="small-label-input">
           <label>Bis Jahr</label>
-          <input type="number" v-model.number="p.endYear" :min="p.startYear" :max="durationYears" class="year-input" />
+          <input aria-label="Bis Jahr" type="number" v-model.number="p.endYear" :min="p.startYear" :max="durationYears" class="year-input" />
         </div>
-        <button @click="toggleCustomDuration(p)" class="btn-link btn-link-reset" title="Auf gesamte Laufzeit zurücksetzen">✕</button>
+        <button @click="toggleCustomDuration(p)" class="btn-link btn-link-reset" title="Auf gesamte Laufzeit zurücksetzen" aria-label="Auf gesamte Laufzeit zurücksetzen">✕</button>
       </div>
     </div>
   </section>

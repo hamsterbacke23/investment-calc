@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { computeWithdrawalPlan, vpwRate } from './useWithdrawalPlan.js';
+import { computeWithdrawalPlan, vpwRate, vpwRateStart } from './useWithdrawalPlan.js';
 import {
   initialCapital,
   durationYears,
@@ -57,14 +57,45 @@ describe('VPW amortisation rate', () => {
   });
 });
 
+describe('Withdrawal at the start of the year', () => {
+  it('uses the annuity-due share, smaller by 1/(1+g), and 100 % in the last year', () => {
+    expect(vpwRateStart(0.04, 30)).toBeCloseTo(vpwRate(0.04, 30) / 1.04, 9);
+    expect(vpwRateStart(0, 25)).toBeCloseTo(1 / 25, 9);
+    expect(vpwRateStart(0.04, 1)).toBe(1);
+  });
+
+  it('year 1 is fixed from the starting depot — no market luck involved', () => {
+    for (const s of [computeWithdrawalPlan().floor, computeWithdrawalPlan().dynamic]) {
+      const y1 = s.incomeBands[0];
+      expect(y1.p90 - y1.p10).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('the year-1 breakdown adds up, and the yearly rule reproduces it', () => {
+    monthlyNeed.value = 1200;
+    const plan = computeWithdrawalPlan();
+    for (const mode of ['floor', 'dynamic']) {
+      const { first, rule, incomeBands } = plan[mode];
+      expect(Math.abs(first.min + first.market - first.marketTax + first.pension - first.total)).toBeLessThanOrEqual(2);
+      expect(Math.abs(first.total - incomeBands[0].p50)).toBeLessThanOrEqual(1);
+      // Rule: minimum + rate × (depot − reserve) / 12 — gross, so ≥ the net amount.
+      const r = rule[0];
+      const gross = (mode === 'floor' ? r.minMonthly : 0) + (Math.max(0, plan.depot - r.reserve) * r.ratePct) / 100 / 12;
+      expect(Math.abs(gross - (first.min + first.market))).toBeLessThanOrEqual(2);
+    }
+  });
+});
+
 describe('Dynamisch mit Minimum', () => {
   it('never pays less than the minimum while the depot lasts — and more in good years', () => {
     monthlyNeed.value = 1200;
     const { floor, dynamic } = computeWithdrawalPlan();
     const y1 = floor.incomeBands[0];
     expect(Math.round(y1.p10 / y1.rf)).toBeGreaterThanOrEqual(1200);
-    // Upside: good markets pay above the minimum, like the pure dynamic strategy.
-    expect(Math.round(y1.p90 / y1.rf)).toBeGreaterThan(1200);
+    // Upside: good markets pay above the minimum (from year 2 — year 1 is fixed
+    // from the starting depot), like the pure dynamic strategy.
+    const y2 = floor.incomeBands[1];
+    expect(Math.round(y2.p90 / y2.rf)).toBeGreaterThan(1200);
     expect(floor.incomeHighReal).toBeGreaterThan(1200);
     // The reserve protects the bottom: bad years pay more than pure dynamic, and the
     // minimum is missed far less often than pure dynamic falls below it.

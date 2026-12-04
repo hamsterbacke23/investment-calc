@@ -3,6 +3,7 @@ import { ref, computed } from 'vue';
 import StartingBalanceCard from '../components/withdrawal/StartingBalanceCard.vue';
 import WithdrawalSettingsCard from '../components/withdrawal/WithdrawalSettingsCard.vue';
 import WithdrawalResults from '../components/withdrawal/WithdrawalResults.vue';
+import WithdrawalRule from '../components/withdrawal/WithdrawalRule.vue';
 import FanChart from '../components/FanChart.vue';
 import { withdrawalPlan } from '../composables/useWithdrawalPlan.js';
 import { withdrawalMode } from '../composables/useInvestmentStore.js';
@@ -35,6 +36,7 @@ const ageLabel = (d) => String(d.age);
 
     <div class="dashboard">
       <WithdrawalResults />
+      <WithdrawalRule />
 
       <template v-if="plan.ready">
         <div class="chart-head" role="group" aria-label="Diagramm-Ansicht">

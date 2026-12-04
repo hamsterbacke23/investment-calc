@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { formatEUR, formatNumber, formatCompactEUR } from '../utils/tax.js';
+import { niceMax } from '../utils/scale.js';
 
 const props = defineProps({
   data: { type: Array, required: true },
@@ -35,9 +36,9 @@ defineExpose({ clearTooltip });
 
 // --- Axes ---
 const maxScale = computed(() => {
-  if (props.maxValue > 0) return props.maxValue;
+  if (props.maxValue > 0) return props.maxValue; // caller already rounded it
   const key = props.variant === 'withdrawal' ? 'totalNet' : 'balance';
-  return Math.max(1, ...props.data.map((d) => d[key] ?? 0));
+  return niceMax(Math.max(1, ...props.data.map((d) => d[key] ?? 0)));
 });
 
 const yTicks = computed(() => {

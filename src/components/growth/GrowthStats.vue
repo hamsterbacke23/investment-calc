@@ -12,6 +12,8 @@ import { withdrawalPlan } from '../../composables/useWithdrawalPlan.js';
 import { formatEUR, inflationAdjusted } from '../../utils/tax.js';
 import MoneyPair from '../MoneyPair.vue';
 
+import { computed } from 'vue';
+const strat = computed(() => (withdrawalMode.value === 'dynamic' ? withdrawalPlan.value.dynamic : withdrawalPlan.value.floor));
 const toReal = (v) => inflationAdjusted(v, inflationRate.value, durationYears.value);
 
 const scenarioLabel = { worst: 'Worst Case', avg: 'Mittelwert', best: 'Best Case' };
@@ -58,18 +60,11 @@ const scenarioLabel = { worst: 'Worst Case', avg: 'Mittelwert', best: 'Best Case
   <RouterLink to="/withdrawal" class="withdrawal-cta">
     <div class="cta-text">
       <span class="cta-label">Entnahmephase planen</span>
-      <span v-if="withdrawalPlan.ready && withdrawalMode !== 'dynamic'" class="cta-headline">
-        Minimum bis ≈ {{ formatEUR(withdrawalPlan.floor.safeNeed) }} / Monat
+      <span v-if="withdrawalPlan.ready" class="cta-headline">
+        ≈ {{ formatEUR(strat.first.total) }} / Monat ab {{ withdrawalPlan.startAge }}
         <span class="cta-detail">
-          ≈ {{ formatEUR(withdrawalPlan.floor.safeNeedReal) }} heutige Kaufkraft ·
-          hält in 9 von 10 Fällen bis Alter {{ withdrawalPlan.endAge }}, in guten Jahren mehr · netto
-        </span>
-      </span>
-      <span v-else-if="withdrawalPlan.ready" class="cta-headline">
-        ≈ {{ formatEUR(withdrawalPlan.dynamic.incomeLow).replace(' €', '') }} – {{ formatEUR(withdrawalPlan.dynamic.incomeHigh) }} / Monat
-        <span class="cta-detail">
-          ≈ {{ formatEUR(withdrawalPlan.dynamic.incomeLowReal).replace(' €', '') }} – {{ formatEUR(withdrawalPlan.dynamic.incomeHighReal) }} heutige Kaufkraft ·
-          bis Alter {{ withdrawalPlan.endAge }} · netto
+          ≈ {{ formatEUR(strat.first.totalReal) }} heutige Kaufkraft · netto · danach je nach Börse<template v-if="withdrawalMode !== 'dynamic'">,
+          mindestens {{ formatEUR(withdrawalPlan.need) }} (heute)</template>
         </span>
       </span>
     </div>

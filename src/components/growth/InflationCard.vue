@@ -11,7 +11,7 @@ import { inflationRate } from '../../composables/useInvestmentStore.js';
       <div class="flex-row">
         <span class="item-label">{{ inflationRate.toFixed(1).replace('.', ',') }} % / Jahr</span>
       </div>
-      <input type="range" v-model.number="inflationRate" min="0" max="20" step="0.1" />
+      <input type="range" v-model.number="inflationRate" min="0" max="20" step="0.1" aria-label="Inflation pro Jahr" />
     </div>
   </section>
 </template>

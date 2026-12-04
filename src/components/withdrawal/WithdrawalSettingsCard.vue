@@ -69,7 +69,7 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
           <span class="setting-label-text">Minimum absichern</span>
           <span class="setting-help">{{ minOn ? 'Darunter soll dein Einkommen nie fallen.' : 'Aus: Einkommen schwankt frei mit der Börse.' }}</span>
         </span>
-        <input type="checkbox" role="switch" class="switch" v-model="minOn" />
+        <input type="checkbox" role="switch" class="switch" v-model="minOn" aria-label="Minimum absichern" />
       </label>
       <template v-if="minOn">
         <div class="setting-row">
@@ -153,7 +153,7 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
         <div class="setting-group">
           <label class="setting-label-text">Schwankung (Volatilität)</label>
           <div class="setting-row">
-            <input type="number" v-model.number="withdrawalVolatility" min="0" max="40" step="0.5" />
+            <input type="number" v-model.number="withdrawalVolatility" min="0" max="40" step="0.5" aria-label="Schwankung in Prozent" />
             <span class="setting-value">{{ pct(withdrawalVolatility) }} %</span>
           </div>
           <input type="range" v-model.number="withdrawalVolatility" min="0" max="40" step="0.5" aria-label="Schwankung" />
@@ -165,7 +165,7 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
         <div class="setting-group">
           <label class="setting-label-text">Produktkosten (TER)</label>
           <div class="setting-row">
-            <input type="number" v-model.number="etfCostRate" min="0" max="3" step="0.05" />
+            <input type="number" v-model.number="etfCostRate" min="0" max="3" step="0.05" aria-label="Produktkosten in Prozent" />
             <span class="setting-value">{{ pct(etfCostRate, 2) }} %</span>
           </div>
           <input type="range" v-model.number="etfCostRate" min="0" max="3" step="0.05" aria-label="Produktkosten" />
