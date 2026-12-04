@@ -2,32 +2,26 @@
 import { ref, computed } from 'vue';
 import StartingBalanceCard from '../components/withdrawal/StartingBalanceCard.vue';
 import WithdrawalSettingsCard from '../components/withdrawal/WithdrawalSettingsCard.vue';
-import WithdrawalStats from '../components/withdrawal/WithdrawalStats.vue';
-import ModeComparison from '../components/withdrawal/ModeComparison.vue';
-import BarChart from '../components/BarChart.vue';
+import WithdrawalResults from '../components/withdrawal/WithdrawalResults.vue';
 import FanChart from '../components/FanChart.vue';
-import {
-  calculateWithdrawalData,
-  withdrawalBarStyle,
-  withdrawalRealLine,
-  maxWithdrawalIncome,
-  withdrawalFanBands,
-  withdrawalIncomeBands,
-  withdrawalTaxInfo,
-} from '../composables/useWithdrawalPlan.js';
+import { withdrawalPlan } from '../composables/useWithdrawalPlan.js';
+import { withdrawalMode } from '../composables/useInvestmentStore.js';
 import { sidebarInert } from '../composables/useSettingsPanel.js';
 
-// 'income' = net income (the plan); 'wealth' = Monte-Carlo depot cone.
+// 'income' = monthly net income; 'wealth' = depot value. Both in today's money.
 const chartMode = ref('income');
-// VPW income varies by path → the income view becomes a band chart too.
-const isDynamic = computed(() => withdrawalTaxInfo.value.isDynamic);
+const plan = computed(() => withdrawalPlan.value);
+const strategy = computed(() => (withdrawalMode.value === 'dynamic' ? plan.value.dynamic : plan.value.fixed));
+const chartData = computed(() => {
+  if (!strategy.value) return [];
+  return chartMode.value === 'income' ? strategy.value.incomeBands : strategy.value.wealthBands;
+});
 
-const legend = computed(() => {
-  const items = [{ label: 'Entnahme (netto)', color: 'var(--bar-deposit)' }];
-  if (withdrawalTaxInfo.value.hasPension) {
-    items.push({ label: 'Gesetzliche Rente', color: 'var(--bar-pension)' });
-  }
-  return items;
+const caption = computed(() => {
+  const who = withdrawalMode.value === 'dynamic' ? 'Dynamische Entnahme' : 'Feste Entnahme';
+  return chartMode.value === 'income'
+    ? `${who} · Alter · Monatseinkommen netto in heutiger Kaufkraft${plan.value.hasPension ? ' (inkl. Rente)' : ''} — Linie: Median, Flächen: Spanne aus 1.000 Börsenverläufen; gestrichelt: Bedarf`
+    : `${who} · Alter · Depotwert in heutiger Kaufkraft — Linie: Median, Flächen: Spanne aus 1.000 Börsenverläufen`;
 });
 
 const ageLabel = (d) => String(d.age);
@@ -41,58 +35,61 @@ const ageLabel = (d) => String(d.age);
     </aside>
 
     <div class="dashboard">
-      <div class="chart-toggle" role="group" aria-label="Diagramm-Ansicht">
-        <div class="segmented segmented--compact">
-          <button
-            type="button"
-            class="segmented-btn"
-            :class="{ active: chartMode === 'income' }"
-            :aria-pressed="chartMode === 'income'"
-            @click="chartMode = 'income'"
-          >
-            Einkommen
-          </button>
-          <button
-            type="button"
-            class="segmented-btn"
-            :class="{ active: chartMode === 'wealth' }"
-            :aria-pressed="chartMode === 'wealth'"
-            @click="chartMode = 'wealth'"
-          >
-            Vermögen
-          </button>
+      <WithdrawalResults />
+
+      <template v-if="plan.ready">
+        <div class="chart-head" role="group" aria-label="Diagramm-Ansicht">
+          <div class="segmented segmented--compact">
+            <button
+              type="button"
+              class="segmented-btn"
+              :class="{ active: withdrawalMode === 'real' }"
+              :aria-pressed="withdrawalMode === 'real'"
+              @click="withdrawalMode = 'real'"
+            >
+              Fest
+            </button>
+            <button
+              type="button"
+              class="segmented-btn"
+              :class="{ active: withdrawalMode === 'dynamic' }"
+              :aria-pressed="withdrawalMode === 'dynamic'"
+              @click="withdrawalMode = 'dynamic'"
+            >
+              Dynamisch
+            </button>
+          </div>
+          <div class="segmented segmented--compact">
+            <button
+              type="button"
+              class="segmented-btn"
+              :class="{ active: chartMode === 'income' }"
+              :aria-pressed="chartMode === 'income'"
+              @click="chartMode = 'income'"
+            >
+              Einkommen
+            </button>
+            <button
+              type="button"
+              class="segmented-btn"
+              :class="{ active: chartMode === 'wealth' }"
+              :aria-pressed="chartMode === 'wealth'"
+              @click="chartMode = 'wealth'"
+            >
+              Vermögen
+            </button>
+          </div>
         </div>
-      </div>
 
-      <!-- Income view: fixed modes → net-income bars; VPW → income band (P10/P50/P90). -->
-      <FanChart
-        v-if="chartMode === 'income' && isDynamic"
-        :data="withdrawalIncomeBands"
-        variant="income"
-        :x-label-fn="ageLabel"
-        caption="Alter · monatliches Nettoeinkommen (heutige Kaufkraft, inkl. Rente ab Renteneintritt) — Median + Spanne aus 1.000 Marktszenarien; gestrichelt = P10 (1 von 10 schlechter)"
-      />
-      <BarChart
-        v-else-if="chartMode === 'income'"
-        :data="calculateWithdrawalData"
-        :bar-style-fn="withdrawalBarStyle"
-        variant="withdrawal"
-        :max-value="maxWithdrawalIncome"
-        :overlay-fn="withdrawalRealLine"
-        overlay-label="Kaufkraft heute"
-        :legend="legend"
-        :x-label-fn="ageLabel"
-        caption="Alter · jährliches Nettoeinkommen — Balken nominal, Linie in heutiger Kaufkraft"
-      />
-      <FanChart
-        v-else
-        :data="withdrawalFanBands"
-        :x-label-fn="ageLabel"
-        caption="Alter · Depotwert (nominal) — Median + 10–90 %-Band aus 1.000 Marktszenarien; gestrichelt = P10 (1 von 10 schlechter)"
-      />
-
-      <WithdrawalStats />
-      <ModeComparison />
+        <FanChart
+          :data="chartData"
+          :variant="chartMode"
+          :x-label-fn="ageLabel"
+          :ref-value="chartMode === 'income' ? plan.need : null"
+          ref-label="Bedarf"
+          :caption="caption"
+        />
+      </template>
 
       <RouterLink to="/growth" class="back-link">
         <span class="back-arrow" aria-hidden="true">←</span>

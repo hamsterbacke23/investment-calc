@@ -119,6 +119,8 @@ export function formatCompactEUR(n) {
   if (!Number.isFinite(n)) return '–';
   const abs = Math.abs(n);
   if (abs >= 1_000_000) return compactFormatter.format(n / 1_000_000) + ' Mio €';
-  if (abs >= 1_000) return compactFormatter.format(Math.round(n / 1_000)) + ' k €';
+  // One decimal below 10k so neighbouring axis ticks (1,5 k vs 2 k) stay distinct.
+  if (abs >= 10_000) return compactFormatter.format(Math.round(n / 1_000)) + ' k €';
+  if (abs >= 1_000) return compactFormatter.format(Math.round(n / 100) / 10) + ' k €';
   return eurFormatter.format(Math.round(n)) + ' €';
 }

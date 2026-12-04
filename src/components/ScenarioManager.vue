@@ -35,8 +35,8 @@ const summary = (d) => {
   if (!d) return '';
   const k = Math.round((d.ic || 0) / 1000);
   const yrs = d.dy ?? '?';
-  const mode = { dynamic: 'dynamisch', real: 'real', nominal: 'nominal' }[d.wm] || d.wm || '';
-  return `${k}k Start · ${yrs} J · ${mode}`;
+  const need = d.mn !== undefined ? ` · ${Math.round(d.mn)} €/M Bedarf` : '';
+  return `${k}k Start · ${yrs} J${need}`;
 };
 
 const doSave = () => {

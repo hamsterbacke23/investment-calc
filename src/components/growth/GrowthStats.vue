@@ -1,5 +1,5 @@
 <script setup>
-import { inflationRate, withdrawalPlanYears, durationYears, returnScenario } from '../../composables/useInvestmentStore.js';
+import { inflationRate, durationYears, returnScenario } from '../../composables/useInvestmentStore.js';
 import {
   totalInvested,
   finalBalance,
@@ -8,7 +8,7 @@ import {
   finalBalanceBest,
   hasReturnBand,
 } from '../../composables/useGrowthCalculations.js';
-import { withdrawalTaxInfo } from '../../composables/useWithdrawalPlan.js';
+import { withdrawalPlan } from '../../composables/useWithdrawalPlan.js';
 import { formatEUR } from '../../utils/tax.js';
 
 const scenarioLabel = { worst: 'Worst Case', avg: 'Mittelwert', best: 'Best Case' };
@@ -50,16 +50,14 @@ const scenarioLabel = { worst: 'Worst Case', avg: 'Mittelwert', best: 'Best Case
   <RouterLink to="/withdrawal" class="withdrawal-cta">
     <div class="cta-text">
       <span class="cta-label">Entnahmephase planen</span>
-      <!-- VPW spends a re-computed share of the depot each year, so the headline
-           is the start rate (the actionable, deterministic figure) rather than a
-           fixed €/Monat; the fixed modes keep their constant net amount. -->
-      <span v-if="withdrawalTaxInfo.isDynamic" class="cta-headline">
-        ≈ {{ withdrawalTaxInfo.vpwStartRatePct.replace('.', ',') }} % deines Depots / Jahr
-        <span class="cta-detail">dynamisch · ≈ {{ formatEUR(withdrawalTaxInfo.monthlyRealStart) }}/Monat im Median über {{ withdrawalPlanYears }} Jahre</span>
-      </span>
-      <span v-else class="cta-headline">
-        ≈ {{ formatEUR(withdrawalTaxInfo.monthlyNet) }} / Monat
-        <span class="cta-detail">netto über {{ withdrawalPlanYears }} Jahre</span>
+      <!-- Both strategies in one line, all monthly · net · today's money. -->
+      <span v-if="withdrawalPlan.ready" class="cta-headline">
+        bis ≈ {{ formatEUR(withdrawalPlan.fixed.safeNeed) }} / Monat
+        <span class="cta-detail">
+          fest, reicht in 9 von 10 Fällen bis Alter {{ withdrawalPlan.endAge }} ·
+          dynamisch {{ formatEUR(withdrawalPlan.dynamic.incomeLow).replace(' €', '') }}–{{ formatEUR(withdrawalPlan.dynamic.incomeHigh) }} ·
+          netto, heutige Kaufkraft
+        </span>
       </span>
     </div>
     <span class="cta-arrow" aria-hidden="true">→</span>

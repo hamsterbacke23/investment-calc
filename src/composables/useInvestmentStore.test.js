@@ -13,6 +13,7 @@ import {
   bequest,
   withdrawalReturnRate,
   withdrawalMode,
+  monthlyNeed,
   pensionMonthly,
   pensionStartAge,
   withdrawalStartAge,
@@ -130,10 +131,11 @@ describe('share-link round-trip', () => {
     durationYears.value = 22;
     reinvestGains.value = false;
     inflationRate.value = 3.3;
+    monthlyNeed.value = 1750;
     withdrawalPlanYears.value = 40;
     bequest.value = 25000;
     withdrawalReturnRate.value = 5.5;
-    withdrawalMode.value = 'nominal';
+    withdrawalMode.value = 'dynamic';
     pensionMonthly.value = 1800;
     pensionStartAge.value = 65;
     withdrawalStartAge.value = 58;
@@ -158,7 +160,7 @@ describe('share-link round-trip', () => {
     // Scramble everything, then restore from the link.
     initialCapital.value = 1; durationYears.value = 1; reinvestGains.value = true;
     inflationRate.value = 0; withdrawalPlanYears.value = 1; bequest.value = 0;
-    withdrawalReturnRate.value = 0; withdrawalMode.value = 'dynamic'; pensionMonthly.value = 0;
+    withdrawalReturnRate.value = 0; withdrawalMode.value = 'real'; pensionMonthly.value = 0; monthlyNeed.value = 1;
     pensionStartAge.value = 67; withdrawalStartAge.value = 60; pensionHasChildren.value = true;
     bridgeIncome.value = false; withdrawalVolatility.value = 15; targetSuccessRate.value = 90;
     etfCostRate.value = 0.2; vpwReturn.value = 4; returnScenario.value = 'avg';
@@ -173,7 +175,8 @@ describe('share-link round-trip', () => {
     expect(withdrawalPlanYears.value).toBe(40);
     expect(bequest.value).toBe(25000);
     expect(withdrawalReturnRate.value).toBe(5.5);
-    expect(withdrawalMode.value).toBe('nominal');
+    expect(withdrawalMode.value).toBe('dynamic');
+    expect(monthlyNeed.value).toBe(1750);
     expect(pensionMonthly.value).toBe(1800);
     expect(pensionStartAge.value).toBe(65);
     expect(withdrawalStartAge.value).toBe(58);
@@ -201,7 +204,7 @@ describe('share-link round-trip', () => {
     // Snapshot of the contract — bump this when a setting is intentionally added.
     expect(keys.sort()).toEqual([
       'bq', 'bi', 'cost', 'dy', 'ic', 'ir', 'pm', 'phc', 'psa', 'rg',
-      'rsc', 'tr', 'tsr', 'vol', 'vpw', 'wm', 'wpy', 'wrr', 'wsa', 'yp',
+      'mn', 'rsc', 'tr', 'tsr', 'vol', 'vpw', 'wm', 'wpy', 'wrr', 'wsa', 'yp',
     ].sort());
   });
 
@@ -299,5 +302,13 @@ describe('saved scenarios', () => {
     loadScenariosFromLocal();
     expect(savedScenarios.value).toHaveLength(1);
     expect(savedScenarios.value[0].name).toBe('ok');
+  });
+});
+
+describe('legacy withdrawal mode', () => {
+  it('reads an old "nominal" link as the fixed strategy', () => {
+    withdrawalMode.value = 'dynamic';
+    applyState({ wm: 'nominal' });
+    expect(withdrawalMode.value).toBe('real');
   });
 });

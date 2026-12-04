@@ -44,13 +44,21 @@ export const transactions = ref([
 ]);
 
 // --- Withdrawal phase state ---
+// Monatlicher Bedarf: what you want to live on per month — net, in today's
+// purchasing power, INCLUDING the (net) statutory pension once it runs. The fixed
+// strategy pays exactly this (inflation-adjusted) until the depot runs dry; the
+// dynamic strategy is measured against it.
+export const monthlyNeed = ref(500);
 export const withdrawalPlanYears = ref(30);
 // Ziel-Restkapital am Ende / Erbe (heutige Kaufkraft, €). 0 = im Median vollständig verbrauchen.
 export const bequest = ref(0);
 export const withdrawalReturnRate = ref(6);
-// Withdrawal strategy: 'dynamic' (VPW — amortise the current depot each year, the
-// default) | 'real' (inflation-indexed fixed €) | 'nominal' (fixed €).
-export const withdrawalMode = ref('dynamic');
+// Which strategy the withdrawal chart shows: 'real' (feste Entnahme — the need,
+// inflation-adjusted) | 'dynamic' (VPW — a share of the current depot each year).
+// Both are always computed and shown side by side. Legacy 'nominal' (fixed €, falling
+// purchasing power) is no longer offered and is read as 'real'.
+export const withdrawalMode = ref('real');
+const normalizeMode = (m) => (m === 'dynamic' ? 'dynamic' : m === 'real' || m === 'nominal' ? 'real' : null);
 
 // --- Pension (Gesetzliche Rente) ---
 // pensionMonthly is given in today's purchasing power (€/Monat, brutto).
@@ -73,8 +81,9 @@ export const withdrawalVolatility = ref(15);
 export const targetSuccessRate = ref(50);
 // All-in annual product cost (TER + spreads), subtracted from the gross return.
 export const etfCostRate = ref(0.2);
-// VPW amortisation return (g, real %) — used ONLY to size the dynamic withdrawal,
-// deliberately separate from the Monte-Carlo market return above.
+// DEPRECATED (derzeit ungenutzt): früher die VPW-Kalkulationsrendite. Sie wird jetzt
+// automatisch aus der simulierten Median-Rendite abgeleitet, damit das dynamische
+// Einkommen im Median real konstant bleibt. Bleibt nur für alte Share-Links im Set.
 export const vpwReturn = ref(4);
 
 // --- State serialization (shared by the share link AND the saved-scenarios store) ---
@@ -88,6 +97,7 @@ export function serializeState() {
     dy: durationYears.value,
     rg: reinvestGains.value ? 1 : 0,
     ir: inflationRate.value,
+    mn: monthlyNeed.value,
     wpy: withdrawalPlanYears.value,
     bq: bequest.value,
     wrr: withdrawalReturnRate.value,
@@ -128,10 +138,11 @@ export function applyState(data) {
   if (data.dy !== undefined) durationYears.value = clampYear(data.dy, 15);
   if (data.rg !== undefined) reinvestGains.value = !!data.rg;
   if (data.ir !== undefined) inflationRate.value = clampNum(data.ir, 0, 20, 2.5);
+  if (data.mn !== undefined) monthlyNeed.value = clampNum(data.mn, 0, 1e6, 500);
   if (data.wpy !== undefined) withdrawalPlanYears.value = clampNum(data.wpy, 1, 80, 30);
   if (data.bq !== undefined) bequest.value = clampNum(data.bq, 0, 1e9, 0);
   if (data.wrr !== undefined) withdrawalReturnRate.value = clampNum(data.wrr, 0, 20, 6);
-  if (data.wm === 'real' || data.wm === 'nominal' || data.wm === 'dynamic') withdrawalMode.value = data.wm;
+  if (normalizeMode(data.wm)) withdrawalMode.value = normalizeMode(data.wm);
   if (data.pm !== undefined) pensionMonthly.value = clampNum(data.pm, 0, 1e7, 0);
   if (data.psa !== undefined) pensionStartAge.value = clampNum(data.psa, 50, 80, 67);
   if (data.wsa !== undefined) withdrawalStartAge.value = clampNum(data.wsa, 30, 90, 60);
@@ -202,6 +213,7 @@ function saveToLocal() {
     returnScenario: returnScenario.value,
     yieldPhases: yieldPhases.value,
     transactions: transactions.value,
+    monthlyNeed: monthlyNeed.value,
     withdrawalPlanYears: withdrawalPlanYears.value,
     bequest: bequest.value,
     withdrawalReturnRate: withdrawalReturnRate.value,
@@ -239,6 +251,10 @@ export function loadFromLocal() {
       const rate = Number(parsed.inflationRate);
       inflationRate.value = Number.isFinite(rate) ? Math.min(20, Math.max(0, rate)) : 2.5;
     }
+    if (parsed.monthlyNeed !== undefined) {
+      const v = Number(parsed.monthlyNeed);
+      monthlyNeed.value = Number.isFinite(v) ? Math.min(1e6, Math.max(0, v)) : 500;
+    }
     if (parsed.withdrawalPlanYears !== undefined) {
       const years = Number(parsed.withdrawalPlanYears);
       withdrawalPlanYears.value = Number.isFinite(years) ? Math.min(80, Math.max(1, years)) : 30;
@@ -251,9 +267,7 @@ export function loadFromLocal() {
       const rate = Number(parsed.withdrawalReturnRate);
       withdrawalReturnRate.value = Number.isFinite(rate) ? Math.min(20, Math.max(0, rate)) : 6;
     }
-    if (['real', 'nominal', 'dynamic'].includes(parsed.withdrawalMode)) {
-      withdrawalMode.value = parsed.withdrawalMode;
-    }
+    if (normalizeMode(parsed.withdrawalMode)) withdrawalMode.value = normalizeMode(parsed.withdrawalMode);
     if (parsed.pensionMonthly !== undefined) {
       const v = Number(parsed.pensionMonthly);
       pensionMonthly.value = Number.isFinite(v) ? Math.max(0, v) : 0;
@@ -346,8 +360,7 @@ function newScenarioId() {
 // A readable fallback name from the current plan, e.g. "30k · 15 J · dynamisch".
 export function defaultScenarioName() {
   const k = Math.round(initialCapital.value / 1000);
-  const mode = { dynamic: 'dynamisch', real: 'real', nominal: 'nominal' }[withdrawalMode.value] || withdrawalMode.value;
-  return `${k}k · ${durationYears.value} J · ${mode}`;
+  return `${k}k · ${durationYears.value} J · ${Math.round(Number(monthlyNeed.value) || 0)} €/M`;
 }
 
 export function saveScenario(name) {
@@ -407,6 +420,7 @@ export function initInvestmentStore() {
       returnScenario,
       yieldPhases,
       transactions,
+      monthlyNeed,
       withdrawalPlanYears,
       bequest,
       withdrawalReturnRate,

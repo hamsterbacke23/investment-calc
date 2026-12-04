@@ -7,14 +7,12 @@ import {
   inflationRate,
   yieldPhases,
   transactions,
+  monthlyNeed,
   withdrawalPlanYears,
   bequest,
   withdrawalReturnRate,
-  withdrawalMode,
   withdrawalVolatility,
-  targetSuccessRate,
   etfCostRate,
-  vpwReturn,
   pensionMonthly,
   pensionStartAge,
   withdrawalStartAge,
@@ -30,14 +28,12 @@ function baseScenario() {
   inflationRate.value = 2.5;
   yieldPhases.value = [{ id: 1, startYear: 1, endYear: 1, rateMin: 0, rateMax: 0, customDuration: false }];
   transactions.value = [];
+  monthlyNeed.value = 1500;
   withdrawalPlanYears.value = 30;
   withdrawalReturnRate.value = 6;
   etfCostRate.value = 0.2;
   withdrawalVolatility.value = 15;
-  targetSuccessRate.value = 90;
-  vpwReturn.value = 4;
   bequest.value = 0;
-  withdrawalMode.value = 'nominal';
   pensionMonthly.value = 0;
   pensionStartAge.value = 67;
   withdrawalStartAge.value = 60;
@@ -61,134 +57,116 @@ describe('VPW amortisation rate', () => {
   });
 });
 
-describe('Monte-Carlo withdrawal engine', () => {
-  it('solves a feasible median-at-Rest plan (~half the paths last the full horizon)', () => {
-    const { summary, rows, fanBands } = computeWithdrawalPlan();
-    expect(rows).toHaveLength(30);
-    expect(fanBands).toHaveLength(30);
-    expect(summary.monthlyGross).toBeGreaterThan(0);
-    // Rest = 0 → the median lands at ~0, so roughly half the paths last the full horizon.
-    expect(Math.abs(summary.successRate - 50)).toBeLessThanOrEqual(15);
-    // Spending down to ~0 → a higher but still sane withdrawal rate.
-    expect(parseFloat(summary.withdrawalRatePct)).toBeGreaterThan(1);
-    expect(parseFloat(summary.withdrawalRatePct)).toBeLessThan(9);
-    expect(summary.infeasible).toBe(false);
+describe('Feste Entnahme', () => {
+  it('pays exactly the need (real, net) while the depot lasts', () => {
+    const { fixed, need } = computeWithdrawalPlan();
+    expect(need).toBe(1500);
+    expect(fixed.incomeBands).toHaveLength(30);
+    expect(fixed.incomeBands[0].p50).toBe(1500);
+    expect(fixed.incomeBands[0].p10).toBe(1500);
   });
 
-  it('is deterministic — identical inputs give an identical plan', () => {
+  it('a higher need empties the depot more often and earlier', () => {
+    monthlyNeed.value = 1000;
+    const low = computeWithdrawalPlan().fixed;
+    monthlyNeed.value = 2500;
+    const high = computeWithdrawalPlan().fixed;
+    expect(high.emptyPct).toBeGreaterThan(low.emptyPct);
+    expect(high.safeReachAge).toBeLessThanOrEqual(low.safeReachAge);
+    expect(high.medianEndReal).toBeLessThan(low.medianEndReal);
+  });
+
+  it('the "safe" need really lasts in ~9 of 10 markets', () => {
+    const { fixed: probe } = computeWithdrawalPlan();
+    monthlyNeed.value = probe.safeNeed;
+    const atSafe = computeWithdrawalPlan().fixed;
+    expect(atSafe.emptyPct).toBeLessThanOrEqual(10);
+    expect(atSafe.emptyPct).toBeGreaterThan(5); // it is a ceiling, not a wide margin
+    expect(atSafe.safeReachAge).toBe(89);
+  });
+
+  it('a need of 0 never empties the depot', () => {
+    monthlyNeed.value = 0;
+    const { fixed } = computeWithdrawalPlan();
+    expect(fixed.emptyPct).toBe(0);
+    expect(fixed.medianEndReal).toBeGreaterThan(0);
+  });
+
+  it('is deterministic — identical inputs give identical results', () => {
     const a = computeWithdrawalPlan();
     const b = computeWithdrawalPlan();
-    expect(b.summary.monthlyGross).toBe(a.summary.monthlyGross);
-    expect(b.summary.successRate).toBe(a.summary.successRate);
-    expect(b.summary.endBalance).toBe(a.summary.endBalance);
+    expect(b.fixed.emptyPct).toBe(a.fixed.emptyPct);
+    expect(b.fixed.safeNeed).toBe(a.fixed.safeNeed);
+    expect(b.dynamic.incomeMedian).toBe(a.dynamic.incomeMedian);
+  });
+});
+
+describe('Dynamische Entnahme', () => {
+  it('yields an income RANGE and draws the depot down to ~0', () => {
+    const { dynamic } = computeWithdrawalPlan();
+    expect(dynamic.incomeHigh).toBeGreaterThan(dynamic.incomeMedian);
+    expect(dynamic.incomeMedian).toBeGreaterThan(dynamic.incomeLow);
+    expect(dynamic.incomeLow).toBeGreaterThan(0);
+    expect(dynamic.medianEndReal).toBeLessThan(500000 * 0.05);
+    expect(dynamic.incomeBands[10].p90).toBeGreaterThan(dynamic.incomeBands[10].p10);
   });
 
-  it('flags an unreachable Rest target instead of returning 0 €', () => {
-    bequest.value = 2_000_000; // far more than the median could ever leave
-    withdrawalMode.value = 'real';
-    const { summary } = computeWithdrawalPlan();
-    expect(summary.infeasible).toBe(true);
+  it('keeps the median income roughly flat in real terms (auto-calibrated g)', () => {
+    const { dynamic } = computeWithdrawalPlan();
+    const first = dynamic.incomeBands[0].p50;
+    const last = dynamic.incomeBands[dynamic.incomeBands.length - 1].p50;
+    // Only the rising taxable-gain share lets it slip a little — no halving.
+    expect(last / first).toBeGreaterThan(0.8);
+    expect(last / first).toBeLessThan(1.1);
   });
 
-  it('a moderate bequest target is feasible and yields a positive withdrawal', () => {
-    bequest.value = 200000;
-    withdrawalMode.value = 'nominal';
-    const { summary } = computeWithdrawalPlan();
-    expect(summary.monthlyGross).toBeGreaterThan(0);
+  it('a higher need is missed more often', () => {
+    monthlyNeed.value = 800;
+    const low = computeWithdrawalPlan().dynamic.belowNeedPct;
+    monthlyNeed.value = 2500;
+    const high = computeWithdrawalPlan().dynamic.belowNeedPct;
+    expect(high).toBeGreaterThan(low);
   });
 
-  it('with Rest 0 the median lands at ~0 (truly consumed) at a ~coin-flip success prob', () => {
-    bequest.value = 0;
-    withdrawalMode.value = 'nominal';
-    const { summary } = computeWithdrawalPlan();
-    // Median end capital is a small fraction of the €500k start — actually consumed.
-    expect(summary.endBalance).toBeLessThan(500000 * 0.1);
-    // Spending to ~0 → roughly a coin-flip that it lasts the full horizon.
-    expect(summary.successRate).toBeLessThanOrEqual(65);
+  it('a bequest target leaves that much (real) in the median', () => {
+    bequest.value = 100000;
+    const { dynamic } = computeWithdrawalPlan();
+    expect(dynamic.medianEndReal).toBeGreaterThan(80000);
   });
 
-  it('a higher bequest target lowers the sustainable withdrawal', () => {
-    withdrawalMode.value = 'nominal';
-    bequest.value = 0;
-    const low = computeWithdrawalPlan().summary.monthlyGross;
-    bequest.value = 300000;
-    const high = computeWithdrawalPlan().summary.monthlyGross;
-    expect(high).toBeLessThan(low);
-  });
-
-  it('taxes the pension: net guaranteed income is below the gross pension', () => {
-    pensionMonthly.value = 1500;
-    withdrawalStartAge.value = 60;
-    pensionStartAge.value = 60; // active from year 1
-    const { summary } = computeWithdrawalPlan();
-    expect(summary.hasPension).toBe(true);
-    expect(summary.guaranteedMonthlyReal).toBeGreaterThan(0);
-    expect(summary.guaranteedMonthlyReal).toBeLessThan(1500);
-    // ~12,35 % KV/PV + a little tax ⇒ factor in a sensible band.
-    expect(summary.guaranteedMonthlyReal).toBeGreaterThan(1500 * 0.8);
-  });
-
-  it('dynamic (VPW) draws the depot down to ~0 and yields an income band', () => {
-    // A real plan that leaves a big Rest ends well above 0 ...
-    bequest.value = 300000;
-    withdrawalMode.value = 'real';
-    const real = computeWithdrawalPlan();
-
-    // ... whereas dynamic (Rest 0) amortises the depot down to ~0.
-    bequest.value = 0;
-    withdrawalMode.value = 'dynamic';
-    const dyn = computeWithdrawalPlan();
-
-    expect(dyn.summary.isDynamic).toBe(true);
-    // Income varies by market path → a real P10..P90 band with genuine spread.
-    expect(dyn.incomeBands.length).toBe(30);
-    expect(dyn.incomeBands[10].p90).toBeGreaterThan(dyn.incomeBands[10].p10);
-    // VPW spends the depot down to ~0 by the horizon — far below the buffered real plan.
-    expect(dyn.summary.endBalance).toBeLessThan(real.summary.endBalance);
-    expect(dyn.summary.endBalance).toBeLessThan(500000 * 0.05);
-    expect(dyn.summary.endBalanceReal).toBeLessThan(real.summary.endBalanceReal);
-    // Start rate ≈ the VPW formula for g=4 %, N=30 (~5,7 %).
-    expect(parseFloat(dyn.summary.vpwStartRatePct)).toBeCloseTo(vpwRate(0.04, 30) * 100, 1);
-    // Income-volatility figures are populated for VPW.
-    expect(dyn.summary.vpwWorst5DropPct).toBeLessThanOrEqual(0);
-    expect(dyn.summary.vpwIncomeP10Late).toBeGreaterThan(0);
-  });
-
-  it('the VPW return g sizes the withdrawal independently of the market mean', () => {
-    withdrawalMode.value = 'dynamic';
-    vpwReturn.value = 2;
-    const low = computeWithdrawalPlan().summary.dynIncomeMedianStart;
-    vpwReturn.value = 6;
-    const high = computeWithdrawalPlan().summary.dynIncomeMedianStart;
-    expect(high).toBeGreaterThan(low); // higher g → larger initial withdrawal
-  });
-
-  it('the income bridge smooths the pension step (pre-pays the pension)', () => {
-    withdrawalMode.value = 'dynamic';
+  it('the income bridge smooths the pension step', () => {
     pensionMonthly.value = 1300;
     withdrawalStartAge.value = 59;
     pensionStartAge.value = 63;
     const at = (ib, age) => ib.find((b) => b.age === age).p50;
-
     bridgeIncome.value = false;
-    const no = computeWithdrawalPlan().incomeBands;
+    const no = computeWithdrawalPlan().dynamic.incomeBands;
     bridgeIncome.value = true;
-    const br = computeWithdrawalPlan().incomeBands;
-
-    // Pre-pension income is higher with the bridge (the depot pre-pays the pension).
+    const br = computeWithdrawalPlan().dynamic.incomeBands;
     expect(at(br, 61)).toBeGreaterThan(at(no, 61));
-    // The jump at pension start (age 62 → 63) is much smaller — essentially level.
     const stepNo = Math.abs(at(no, 63) / at(no, 62) - 1);
     const stepBr = Math.abs(at(br, 63) / at(br, 62) - 1);
     expect(stepBr).toBeLessThan(stepNo);
     expect(stepBr).toBeLessThan(0.05);
   });
+});
 
-  it('returns an empty plan when there is no capital', () => {
-    initialCapital.value = 0;
-    transactions.value = [];
-    const { rows, summary } = computeWithdrawalPlan();
-    expect(rows).toHaveLength(0);
-    expect(summary.monthlyGross).toBe(0);
+describe('Rente', () => {
+  it('is taxed and covers part of the need', () => {
+    pensionMonthly.value = 1500;
+    pensionStartAge.value = 60; // active from year 1
+    const plan = computeWithdrawalPlan();
+    expect(plan.hasPension).toBe(true);
+    expect(plan.pensionNetMonthly).toBeGreaterThan(1500 * 0.8);
+    expect(plan.pensionNetMonthly).toBeLessThan(1500);
+    // The pension carries most of the 1.500 € need → the depot almost never runs dry.
+    expect(plan.fixed.emptyPct).toBeLessThan(5);
   });
+});
+
+it('returns an empty plan when there is no capital', () => {
+  initialCapital.value = 0;
+  const plan = computeWithdrawalPlan();
+  expect(plan.ready).toBe(false);
+  expect(plan.fixed).toBeNull();
 });

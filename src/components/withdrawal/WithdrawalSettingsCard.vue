@@ -1,9 +1,10 @@
 <script setup>
+import { computed } from 'vue';
 import {
+  monthlyNeed,
   bequest,
   withdrawalPlanYears,
   withdrawalReturnRate,
-  withdrawalMode,
   pensionMonthly,
   pensionStartAge,
   withdrawalStartAge,
@@ -11,165 +12,117 @@ import {
   bridgeIncome,
   withdrawalVolatility,
   etfCostRate,
-  vpwReturn,
+  durationYears,
 } from '../../composables/useInvestmentStore.js';
+import { withdrawalPlan } from '../../composables/useWithdrawalPlan.js';
+import { formatEUR } from '../../utils/tax.js';
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+// "Geld soll reichen bis Alter …" is what people think in; the store keeps the
+// number of years. Changing the start age keeps the planning age where it was.
+const planAge = computed(() => withdrawalStartAge.value + withdrawalPlanYears.value - 1);
+
+function setPlanAge(e) {
+  const v = Number(e.target.value);
+  if (Number.isFinite(v) && e.target.value !== '') {
+    withdrawalPlanYears.value = clamp(Math.round(v) - withdrawalStartAge.value + 1, 1, 80);
+  }
+  e.target.value = planAge.value;
+}
+
+function setStartAge(e) {
+  const v = Number(e.target.value);
+  if (Number.isFinite(v) && e.target.value !== '') {
+    const keep = planAge.value;
+    withdrawalStartAge.value = clamp(Math.round(v), 30, 90);
+    withdrawalPlanYears.value = clamp(keep - withdrawalStartAge.value + 1, 1, 80);
+  }
+  e.target.value = withdrawalStartAge.value;
+}
+
+function setPensionAge(e) {
+  const v = Number(e.target.value);
+  if (Number.isFinite(v) && e.target.value !== '') pensionStartAge.value = clamp(Math.round(v), 50, 80);
+  e.target.value = pensionStartAge.value;
+}
+
+const plan = computed(() => withdrawalPlan.value);
+const hasPension = computed(() => Number(pensionMonthly.value) > 0);
+const pensionGap = computed(() => pensionStartAge.value - withdrawalStartAge.value);
+const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
 </script>
 
 <template>
   <section class="card">
-    <h3>Entnahme-Einstellungen</h3>
+    <h3>Deine Situation</h3>
 
     <div class="setting-group">
-      <span class="setting-label-text">Entnahme-Art</span>
-      <div class="segmented segmented--3" role="group" aria-label="Entnahme-Art">
-        <button
-          type="button"
-          class="segmented-btn"
-          :class="{ active: withdrawalMode === 'nominal' }"
-          :aria-pressed="withdrawalMode === 'nominal'"
-          @click="withdrawalMode = 'nominal'"
-        >
-          Nominal
-        </button>
-        <button
-          type="button"
-          class="segmented-btn"
-          :class="{ active: withdrawalMode === 'real' }"
-          :aria-pressed="withdrawalMode === 'real'"
-          @click="withdrawalMode = 'real'"
-        >
-          Real
-        </button>
-        <button
-          type="button"
-          class="segmented-btn"
-          :class="{ active: withdrawalMode === 'dynamic' }"
-          :aria-pressed="withdrawalMode === 'dynamic'"
-          @click="withdrawalMode = 'dynamic'"
-        >
-          Dynamisch
-        </button>
-      </div>
-      <span class="setting-help">
-        {{ withdrawalMode === 'dynamic'
-          ? 'VPW: jedes Jahr ein neu berechneter Anteil des aktuellen Depots – mehr in guten, weniger in schlechten Jahren. Zehrt das Kapital planmäßig bis zum Endalter auf, statt reich zu sterben.'
-          : withdrawalMode === 'real'
-            ? 'Auszahlung steigt mit der Inflation – Kaufkraft bleibt konstant'
-            : 'Auszahlung in Euro bleibt konstant – Kaufkraft sinkt über die Zeit' }}
-      </span>
-    </div>
-
-    <div v-if="withdrawalMode === 'dynamic'" class="setting-group">
-      <label class="setting-label-text">Kalkulations-Rendite <span class="muted">(real)</span></label>
+      <label class="setting-label-text" for="need-input">Monatlicher Bedarf</label>
       <div class="setting-row">
-        <input type="number" v-model.number="vpwReturn" min="0" max="10" step="0.1" />
-        <span class="setting-value">{{ vpwReturn.toFixed(1) }} %</span>
+        <input id="need-input" type="number" v-model.number="monthlyNeed" min="0" step="50" inputmode="numeric" />
+        <span class="setting-value">€/Monat</span>
       </div>
-      <input type="range" v-model.number="vpwReturn" min="0" max="10" step="0.1" />
+      <input type="range" v-model.number="monthlyNeed" min="0" max="6000" step="50" aria-label="Monatlicher Bedarf" />
       <span class="setting-help">
-        Bestimmt nur die Entnahmehöhe (Amortisation), nicht die simulierte Marktrendite. Höher = mehr jetzt, kleinerer Puffer.
+        Was du monatlich ausgeben willst – netto, in heutigem Geld. Die Inflation rechnet der Rechner selbst ein.
       </span>
     </div>
 
     <div class="setting-group">
-      <label class="setting-label-text">Rest am Ende <span class="muted">(Ziel)</span></label>
-      <div class="setting-row">
-        <input
-          type="number"
-          v-model.number="bequest"
-          min="0"
-          max="10000000"
-          step="5000"
-          aria-label="Rest am Ende / Erbe in heutiger Kaufkraft"
-        />
-        <span class="setting-value">€</span>
+      <span class="setting-label-text">Zeitraum</span>
+      <div class="setting-row pension-ages">
+        <label class="age-input">
+          <span class="age-label">Entnahme ab</span>
+          <input type="number" :value="withdrawalStartAge" min="30" max="90" step="1" inputmode="numeric" @change="setStartAge" />
+          <span class="age-suffix">Jahre</span>
+        </label>
+        <label class="age-input">
+          <span class="age-label">Reichen bis</span>
+          <input type="number" :value="planAge" :min="withdrawalStartAge" :max="withdrawalStartAge + 79" step="1" inputmode="numeric" @change="setPlanAge" />
+          <span class="age-suffix">Jahre</span>
+        </label>
       </div>
       <span class="setting-help">
-        {{ bequest > 0
-          ? 'In heutiger Kaufkraft – so viel bleibt im Median am Ende übrig (z. B. als Erbe). Je mehr, desto sicherer reicht das Geld.'
-          : 'Standard 0 € – im Median wird alles ausgegeben. Mehr stehen lassen = höhere Wahrscheinlichkeit, dass es reicht.' }}
+        Die Entnahme startet nach {{ durationYears }} Jahren Ansparen. Bis zu diesem Alter soll das Geld reichen – lieber großzügig wählen.
       </span>
-    </div>
-
-    <div class="setting-group">
-      <label class="setting-label-text">Entnahmedauer</label>
-      <div class="setting-row">
-        <input type="number" v-model.number="withdrawalPlanYears" min="1" max="100" step="1" />
-        <span class="setting-value">{{ withdrawalPlanYears }} Jahre</span>
-      </div>
-      <input type="range" v-model.number="withdrawalPlanYears" min="1" max="100" />
-    </div>
-
-    <div class="setting-group">
-      <label class="setting-label-text">Erwartete jährliche Rendite</label>
-      <div class="setting-row">
-        <input type="number" v-model.number="withdrawalReturnRate" min="0" max="15" step="0.1" />
-        <span class="setting-value">{{ withdrawalReturnRate.toFixed(1) }}%</span>
-      </div>
-      <input type="range" v-model.number="withdrawalReturnRate" min="0" max="15" step="0.1" />
     </div>
 
     <div class="setting-group setting-group--pension">
-      <span class="setting-label-text">Gesetzliche Rente <span class="muted">(optional)</span></span>
-
+      <label class="setting-label-text" for="pension-input">Gesetzliche Rente <span class="muted">(optional)</span></label>
       <div class="setting-row">
-        <input
-          type="number"
-          v-model.number="pensionMonthly"
-          min="0"
-          max="10000"
-          step="50"
-          aria-label="Gesetzliche Rente in heutiger Kaufkraft"
-        />
+        <input id="pension-input" type="number" v-model.number="pensionMonthly" min="0" max="10000" step="50" inputmode="numeric" />
         <span class="setting-value">€/Monat</span>
       </div>
-      <span class="setting-help">In heutiger Kaufkraft (brutto) – netto nach KV/PV &amp; Steuer wird automatisch berechnet</span>
+      <span class="setting-help">
+        Brutto laut Renteninformation, in heutigem Geld.
+        <template v-if="hasPension && plan.ready">Netto nach KV/PV und Steuer ≈ <strong>{{ formatEUR(plan.pensionNetMonthly) }}</strong>.</template>
+      </span>
 
-      <label v-if="pensionMonthly > 0" class="setting-label setting-label--inline">
-        <input type="checkbox" v-model="pensionHasChildren" />
-        <span>Ich habe (mind. ein) Kind</span>
-        <span class="setting-hint">– sonst höherer Pflege-Beitrag</span>
-      </label>
+      <template v-if="hasPension">
+        <div class="setting-row pension-ages">
+          <label class="age-input">
+            <span class="age-label">Rentenbeginn</span>
+            <input type="number" :value="pensionStartAge" min="50" max="80" step="1" inputmode="numeric" @change="setPensionAge" />
+            <span class="age-suffix">Jahre</span>
+          </label>
+        </div>
+        <label class="setting-label setting-label--inline">
+          <input type="checkbox" v-model="pensionHasChildren" />
+          <span>Ich habe (mind. ein) Kind</span>
+          <span class="setting-hint">– sonst höherer Pflege-Beitrag</span>
+        </label>
+      </template>
+    </div>
 
-      <div v-if="pensionMonthly > 0" class="setting-row pension-ages">
-        <label class="age-input">
-          <span class="age-label">Entnahme-Start</span>
-          <input
-            type="number"
-            v-model.number="withdrawalStartAge"
-            min="30"
-            max="90"
-            step="1"
-          />
-          <span class="age-suffix">Jahre</span>
-        </label>
-        <label class="age-input">
-          <span class="age-label">Renten-Start</span>
-          <input
-            type="number"
-            v-model.number="pensionStartAge"
-            min="50"
-            max="80"
-            step="1"
-          />
-          <span class="age-suffix">Jahre</span>
-        </label>
+    <div class="setting-group">
+      <label class="setting-label-text" for="wrr-input">Erwartete Rendite <span class="muted">(pro Jahr, vor Kosten)</span></label>
+      <div class="setting-row">
+        <input id="wrr-input" type="number" v-model.number="withdrawalReturnRate" min="0" max="15" step="0.1" />
+        <span class="setting-value">{{ pct(withdrawalReturnRate) }} %</span>
       </div>
-      <span v-if="pensionMonthly > 0 && pensionStartAge > withdrawalStartAge" class="setting-help">
-        Rente startet {{ pensionStartAge - withdrawalStartAge }} {{ pensionStartAge - withdrawalStartAge === 1 ? 'Jahr' : 'Jahre' }} nach Entnahmebeginn
-      </span>
-      <span v-else-if="pensionMonthly > 0" class="setting-help">
-        Rente läuft ab dem ersten Entnahmejahr
-      </span>
-
-      <label
-        v-if="pensionMonthly > 0 && pensionStartAge > withdrawalStartAge"
-        class="setting-label setting-label--inline"
-      >
-        <input type="checkbox" v-model="bridgeIncome" />
-        <span>Einkommen über Rentenbeginn glätten</span>
-        <span class="setting-hint">– Depot zahlt die Rente vor, kein Sprung mit {{ pensionStartAge }}</span>
-      </label>
+      <input type="range" v-model.number="withdrawalReturnRate" min="0" max="15" step="0.1" aria-label="Erwartete Rendite" />
+      <span class="setting-help">Reiner Aktien-ETF langfristig ≈ 6–7 %. Mit Anleihen- oder Tagesgeld-Anteil niedriger ansetzen.</span>
     </div>
 
     <details class="advanced">
@@ -186,9 +139,9 @@ import {
           <label class="setting-label-text">Schwankung (Volatilität)</label>
           <div class="setting-row">
             <input type="number" v-model.number="withdrawalVolatility" min="0" max="40" step="0.5" />
-            <span class="setting-value">{{ withdrawalVolatility.toFixed(1) }} %</span>
+            <span class="setting-value">{{ pct(withdrawalVolatility) }} %</span>
           </div>
-          <input type="range" v-model.number="withdrawalVolatility" min="0" max="40" step="0.5" />
+          <input type="range" v-model.number="withdrawalVolatility" min="0" max="40" step="0.5" aria-label="Schwankung" />
           <span class="setting-help">
             Wie stark der Markt pro Jahr schwankt (Standardabweichung). Aktien-ETF ≈ 15 %.
           </span>
@@ -198,13 +151,39 @@ import {
           <label class="setting-label-text">Produktkosten (TER)</label>
           <div class="setting-row">
             <input type="number" v-model.number="etfCostRate" min="0" max="3" step="0.05" />
-            <span class="setting-value">{{ etfCostRate.toFixed(2) }} %</span>
+            <span class="setting-value">{{ pct(etfCostRate, 2) }} %</span>
           </div>
-          <input type="range" v-model.number="etfCostRate" min="0" max="3" step="0.05" />
+          <input type="range" v-model.number="etfCostRate" min="0" max="3" step="0.05" aria-label="Produktkosten" />
           <span class="setting-help">
             Jährliche ETF-Kosten – werden von der Rendite abgezogen. Breiter Welt-ETF ≈ 0,2 %.
           </span>
         </div>
+
+        <div class="setting-group">
+          <label class="setting-label-text">Rest am Ende <span class="muted">(nur dynamisch)</span></label>
+          <div class="setting-row">
+            <input
+              type="number"
+              v-model.number="bequest"
+              min="0"
+              step="5000"
+              aria-label="Rest am Ende / Erbe in heutiger Kaufkraft"
+            />
+            <span class="setting-value">€</span>
+          </div>
+          <span class="setting-help">
+            In heutigem Geld, z. B. als Erbe. Die dynamische Entnahme verbraucht dann nur das Vermögen darüber.
+          </span>
+        </div>
+
+        <label
+          v-if="hasPension && pensionGap > 0"
+          class="setting-label setting-label--inline"
+        >
+          <input type="checkbox" v-model="bridgeIncome" />
+          <span>Dynamisch: Einkommen über Rentenbeginn glätten</span>
+          <span class="setting-hint">– Depot zahlt die Rente bis {{ pensionStartAge }} vor</span>
+        </label>
       </div>
     </details>
   </section>

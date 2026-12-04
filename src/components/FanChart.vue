@@ -10,8 +10,11 @@ const props = defineProps({
   data: { type: Array, required: true }, // [{ year, age, p10, p50, p90, rate?, pension? }]
   xLabelFn: { type: Function, default: null },
   caption: { type: String, default: '' },
-  // 'wealth' → depot percentiles; 'income' → rate-led VPW income tooltip.
+  // 'wealth' → depot percentiles; 'income' → monthly income tooltip.
   variant: { type: String, default: 'wealth' },
+  // Optional horizontal reference line (e.g. the monthly need).
+  refValue: { type: Number, default: null },
+  refLabel: { type: String, default: '' },
 });
 
 const activeYear = ref(null);
@@ -30,7 +33,10 @@ const hoverLeave = (e) => { if (e.pointerType === 'mouse') activeYear.value = nu
 
 const currentYear = new Date().getFullYear();
 
-const maxScale = computed(() => Math.max(1, ...props.data.map((d) => d.p90)));
+const maxScale = computed(() =>
+  Math.max(1, ...props.data.map((d) => d.p90), props.refValue ? props.refValue * 1.1 : 0),
+);
+const refY = computed(() => (props.refValue ? py(props.refValue) : null));
 
 const yTicks = computed(() => {
   const max = maxScale.value;
@@ -39,7 +45,10 @@ const yTicks = computed(() => {
 
 const count = computed(() => props.data.length);
 const xStep = computed(() => Math.max(1, Math.ceil(count.value / 8)));
-const showXLabel = (i) => i % xStep.value === 0 || i === count.value - 1;
+// Step labels plus the last age — but drop a step label that would sit right next
+// to the last one (e.g. "88" and "89" colliding into "8889").
+const showXLabel = (i) =>
+  i === count.value - 1 || (i % xStep.value === 0 && count.value - 1 - i >= Math.ceil(xStep.value / 2));
 const xLabel = (d) => (props.xLabelFn ? props.xLabelFn(d) : String(d.year));
 
 const px = (i) => (count.value <= 1 ? 50 : (i / (count.value - 1)) * 100);
@@ -78,27 +87,25 @@ function tooltipRows(d) {
   if (props.variant === 'income') return incomeRows(d);
   return [
     { head: `Alter ${d.age} (Jahr ${d.year})` },
-    { amount: formatEUR(d.p90), label: 'günstig (90 %)', cls: 'gain-pos' },
+    { amount: formatEUR(d.p90), label: 'gute Börse (P90)', cls: 'gain-pos' },
     { amount: formatEUR(d.p50), label: 'Median', cls: 'gain-total' },
     { amount: `${formatEUR(d.p25)} – ${formatEUR(d.p75)}`, label: 'wahrscheinlich (25–75 %)', cls: 'tt-muted' },
-    { amount: formatEUR(d.p10), label: 'schlechter Markt (10 %)', cls: d.p10 <= 0 ? 'gain-neg' : 'tt-muted' },
+    { amount: formatEUR(d.p10), label: 'schlechte Börse (P10)', cls: d.p10 <= 0 ? 'gain-neg' : 'tt-muted' },
   ];
 }
 
-// VPW/income tooltip. The withdrawal RATE leads — it is the one deterministic,
-// actionable figure (same in every market scenario). The € amounts beneath are
-// the median PROJECTION (incl. net pension) and are deliberately subordinate, so
-// nobody reads them as a fixed promise.
+// Income tooltip (monthly, net, today's money). For the dynamic strategy the
+// withdrawal RATE leads — the one deterministic, actionable figure (same in every
+// market scenario); the € amounts beneath are the median projection.
 function incomeRows(d) {
-  const ratePct = (d.rate * 100).toFixed(1).replace('.', ',');
   const pension = d.pension || 0;
   const prepay = d.bridgePrepay || 0; // pre-pension years: depot pre-pays ~the pension
   const depot = Math.max(0, d.p50 - pension - prepay);
   const proj = {
     kind: 'proj',
-    label: 'Netto-Einkommen · Median-Projektion',
-    value: `~${formatEUR(d.p50)}/Mon · ${formatEUR(d.p50 * 12)}/Jahr`,
-    range: `Spanne ${formatEUR(d.p10)}–${formatEUR(d.p90)}/Mon · schlechter–guter Markt (P10–P90)`,
+    label: 'Monatseinkommen netto · Median',
+    value: `${formatEUR(d.p50)}/Monat`,
+    range: `8 von 10 Fällen: ${formatEUR(d.p10)}–${formatEUR(d.p90)}`,
   };
   // Decompose the median into its sources. During the income-bridge years the
   // depot draws the VPW amount PLUS a pension pre-payment, so the rate alone is
@@ -108,6 +115,8 @@ function incomeRows(d) {
   } else if (pension > 0) {
     proj.split = `davon Depot ${formatEUR(depot)} · Rente ${formatEUR(pension)}`;
   }
+  if (d.rate == null) return [{ head: `Alter ${d.age}` }, proj];
+  const ratePct = (d.rate * 100).toFixed(1).replace('.', ',');
   return [
     { head: `Alter ${d.age}` },
     {
@@ -136,7 +145,10 @@ function incomeRows(d) {
         <span class="legend-swatch legend-swatch--line legend-swatch--median"></span>Median
       </span>
       <span class="legend-item" title="10. Perzentil: nur 1 von 10 simulierten Marktverläufen ist schlechter">
-        <span class="legend-swatch legend-swatch--line legend-swatch--p10"></span>schlechter Markt (P10)
+        <span class="legend-swatch legend-swatch--line legend-swatch--p10"></span>schlechte Börse (P10)
+      </span>
+      <span v-if="refValue" class="legend-item">
+        <span class="legend-swatch legend-swatch--line legend-swatch--ref"></span>{{ refLabel }}
       </span>
     </div>
 
@@ -155,6 +167,12 @@ function incomeRows(d) {
           <polygon class="fan-band fan-band--inner" :points="innerBandPoints" />
           <polyline class="fan-p10" :points="p10Points" vector-effect="non-scaling-stroke" />
           <polyline class="fan-median" :points="medianPoints" vector-effect="non-scaling-stroke" />
+          <line
+            v-if="refY !== null"
+            class="fan-ref"
+            x1="0" x2="100" :y1="refY" :y2="refY"
+            vector-effect="non-scaling-stroke"
+          />
         </svg>
 
         <div
