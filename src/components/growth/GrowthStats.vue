@@ -32,7 +32,7 @@ const scenarioLabel = { worst: 'Worst Case', avg: 'Mittelwert', best: 'Best Case
         <div class="breakdown-row">
           <dt>Heutige Kaufkraft</dt>
           <dd>
-            <span class="delta">bei {{ inflationRate.toFixed(1) }}% Inflation über {{ durationYears }} Jahre</span>
+            <span class="delta">bei {{ inflationRate.toFixed(1).replace('.', ',') }} % Inflation über {{ durationYears }} Jahre</span>
             <span class="amount">{{ formatEUR(finalBalanceReal) }}</span>
           </dd>
         </div>

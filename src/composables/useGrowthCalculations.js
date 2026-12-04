@@ -12,12 +12,20 @@ import {
 import { inflationAdjusted } from '../utils/tax.js';
 import { etfData } from '../data/etfBenchmarks.js';
 
+// A cleared number input yields '' (v-model.number keeps unparsable strings) —
+// treat anything non-finite as 0 so typing on mobile never turns the whole
+// projection into NaN.
+const num = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+
 // Run the full year-by-year projection for one return scenario. Deposits are
 // identical across scenarios — only the per-phase rate (resolved from the band)
 // differs — so the three scenarios share this single pass.
 function project(scenario) {
   const results = [];
-  let currentBalance = initialCapital.value;
+  let currentBalance = num(initialCapital.value);
   let totalGains = 0;
 
   for (let year = 1; year <= durationYears.value; year++) {
@@ -40,12 +48,13 @@ function project(scenario) {
           year >= t.startYear &&
           year <= (t.type === 'monthly' ? effectiveEnd : t.startYear);
         if (isActive) {
+          const amount = num(t.amount);
           if (t.type === 'monthly') {
-            currentBalance += t.amount;
-            yearDeposits += t.amount;
+            currentBalance += amount;
+            yearDeposits += amount;
           } else if (t.type === 'once' && month === 1) {
-            currentBalance += t.amount;
-            yearDeposits += t.amount;
+            currentBalance += amount;
+            yearDeposits += amount;
           }
         }
       });
@@ -94,12 +103,14 @@ export const growthChartMax = computed(() => {
   return Math.max(1, ...selected, ...best);
 });
 
-export const totalInvested = computed(() => {
-  return initialCapital.value + transactions.value.reduce((acc, t) => {
-    const effectiveEnd = !t.customDuration && t.type === 'monthly' ? durationYears.value : t.endYear;
-    return acc + (t.amount * (t.type === 'monthly' ? (effectiveEnd - t.startYear + 1) * 12 : 1));
-  }, 0);
-});
+// Sum of what the projection actually deposited. Derived from the projection
+// itself (deposits are identical across scenarios) so deposits that fall outside
+// the Laufzeit — e.g. a custom Sparplan "bis Jahr 20" after the Laufzeit was
+// shortened to 15, or a one-time deposit in a year past the end — are not
+// counted. This figure is also the cost basis for the withdrawal-phase tax.
+export const totalInvested = computed(
+  () => num(initialCapital.value) + calculateData.value.reduce((acc, r) => acc + r.deposits, 0),
+);
 
 export const finalBalance = computed(() => calculateData.value[calculateData.value.length - 1].balance);
 

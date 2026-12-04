@@ -16,7 +16,7 @@ import { etfBenchmarks } from '../composables/useGrowthCalculations.js';
         </div>
         <div v-if="etf.cagr !== null" class="benchmark-return">
           <span :class="parseFloat(etf.cagr) >= 0 ? 'bm-pos' : 'bm-neg'">
-            {{ parseFloat(etf.cagr) >= 0 ? '+' : '' }}{{ etf.cagr }}%&thinsp;p.a.
+            {{ parseFloat(etf.cagr) >= 0 ? '+' : '' }}{{ etf.cagr.replace('.', ',') }} %&thinsp;p.a.
           </span>
           <span class="benchmark-total">
             ({{ parseFloat(etf.totalReturn) >= 0 ? '+' : '' }}{{ etf.totalReturn }}% gesamt)
@@ -27,7 +27,7 @@ import { etfBenchmarks } from '../composables/useGrowthCalculations.js';
           <span v-if="etf.yearsAvailable < etf.yearsRequested" class="benchmark-warn">
             (nur {{ etf.yearsAvailable }} J. verfügbar)
           </span>
-          · TER {{ etf.ter }}%
+          · TER {{ String(etf.ter).replace('.', ',') }} %
         </div>
         <div v-else class="benchmark-na">Keine Daten für diesen Zeitraum</div>
       </div>
