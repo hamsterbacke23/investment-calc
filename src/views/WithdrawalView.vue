@@ -20,8 +20,8 @@ const chartData = computed(() => {
 const caption = computed(() => {
   const who = withdrawalMode.value === 'dynamic' ? 'Dynamische Entnahme' : 'Feste Entnahme';
   return chartMode.value === 'income'
-    ? `${who} · Alter · Monatseinkommen netto in heutiger Kaufkraft${plan.value.hasPension ? ' (inkl. Rente)' : ''} — Linie: Median, Flächen: Spanne aus 1.000 Börsenverläufen; gestrichelt: Bedarf`
-    : `${who} · Alter · Depotwert in heutiger Kaufkraft — Linie: Median, Flächen: Spanne aus 1.000 Börsenverläufen`;
+    ? `${who} · Alter · Monatseinkommen netto, nominal${plan.value.hasPension ? ' (inkl. Rente)' : ''} — Linie: Median, Flächen: Spanne aus 1.000 Börsenverläufen; Tooltip zeigt zusätzlich die heutige Kaufkraft`
+    : `${who} · Alter · Depotwert nominal — Linie: Median, Flächen: Spanne aus 1.000 Börsenverläufen; Tooltip zeigt zusätzlich die heutige Kaufkraft`;
 });
 
 const ageLabel = (d) => String(d.age);
@@ -85,8 +85,7 @@ const ageLabel = (d) => String(d.age);
           :data="chartData"
           :variant="chartMode"
           :x-label-fn="ageLabel"
-          :ref-value="chartMode === 'income' ? plan.need : null"
-          ref-label="Bedarf"
+          ref-label="Bedarf (mit Inflation)"
           :caption="caption"
         />
       </template>

@@ -9,7 +9,10 @@ import {
   hasReturnBand,
 } from '../../composables/useGrowthCalculations.js';
 import { withdrawalPlan } from '../../composables/useWithdrawalPlan.js';
-import { formatEUR } from '../../utils/tax.js';
+import { formatEUR, inflationAdjusted } from '../../utils/tax.js';
+import MoneyPair from '../MoneyPair.vue';
+
+const toReal = (v) => inflationAdjusted(v, inflationRate.value, durationYears.value);
 
 const scenarioLabel = { worst: 'Worst Case', avg: 'Mittelwert', best: 'Best Case' };
 </script>
@@ -40,7 +43,12 @@ const scenarioLabel = { worst: 'Worst Case', avg: 'Mittelwert', best: 'Best Case
           <dt>Bandbreite <span class="muted">Worst – Best</span></dt>
           <dd>
             <span class="delta">je nach Renditeverlauf</span>
-            <span class="amount amount--range">{{ formatEUR(finalBalanceWorst) }} – {{ formatEUR(finalBalanceBest) }}</span>
+            <span class="amount amount--range">
+              <MoneyPair
+                :nominal="`${formatEUR(finalBalanceWorst)} – ${formatEUR(finalBalanceBest)}`"
+                :real="`${formatEUR(toReal(finalBalanceWorst))} – ${formatEUR(toReal(finalBalanceBest))}`"
+              />
+            </span>
           </dd>
         </div>
       </dl>
@@ -54,9 +62,10 @@ const scenarioLabel = { worst: 'Worst Case', avg: 'Mittelwert', best: 'Best Case
       <span v-if="withdrawalPlan.ready" class="cta-headline">
         bis ≈ {{ formatEUR(withdrawalPlan.fixed.safeNeed) }} / Monat
         <span class="cta-detail">
+          ≈ {{ formatEUR(withdrawalPlan.fixed.safeNeedReal) }} heutige Kaufkraft ·
           fest, reicht in 9 von 10 Fällen bis Alter {{ withdrawalPlan.endAge }} ·
-          dynamisch {{ formatEUR(withdrawalPlan.dynamic.incomeLow).replace(' €', '') }}–{{ formatEUR(withdrawalPlan.dynamic.incomeHigh) }} ·
-          netto, heutige Kaufkraft
+          dynamisch {{ formatEUR(withdrawalPlan.dynamic.incomeLow).replace(' €', '') }}–{{ formatEUR(withdrawalPlan.dynamic.incomeHigh) }}
+          (≈ {{ formatEUR(withdrawalPlan.dynamic.incomeLowReal).replace(' €', '') }}–{{ formatEUR(withdrawalPlan.dynamic.incomeHighReal) }} heute) · netto
         </span>
       </span>
     </div>

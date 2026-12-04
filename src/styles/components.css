@@ -2434,6 +2434,7 @@ input[type="range"]::-moz-range-thumb {
 
 /* --- Fan chart: reference line (monthly need) --- */
 .fan-ref {
+  fill: none;
   stroke: hsl(var(--foreground) / 0.55);
   stroke-width: 1.25;
   stroke-dasharray: 7 5;
@@ -2587,3 +2588,19 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .setting-group--pension .pension-ages { margin-top: 0.75rem; }
+
+/* --- MoneyPair: nominal large, today's purchasing power small beneath --- */
+.money { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.money-nom { white-space: nowrap; }
+.money-real {
+  font-family: 'DM Sans', system-ui, sans-serif;
+  font-size: 0.74rem;
+  font-weight: 400;
+  line-height: 1.35;
+  letter-spacing: 0;
+  color: hsl(var(--muted-foreground));
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+.strategy-big .money-real { margin-top: 0.15rem; }
+.balance-value .money-real { margin-top: 0.3rem; }

@@ -41,8 +41,11 @@ import { normalShockMatrix } from '../utils/random.js';
 //                    → In what range does your income lie? How likely is it to
 //                      fall below your need in some year?
 //
-// Every € figure that leaves this module is MONTHLY, NET of tax and in TODAY'S
-// purchasing power, and includes the net statutory pension once it runs.
+// Every € figure that leaves this module is MONTHLY and NET of tax, includes the
+// net statutory pension once it runs, and comes in two flavours: nominal (the €
+// that actually land in the account in that year — shown large) and real (today's
+// purchasing power — shown small beneath). Fields ending in `Real` are real; the
+// chart bands carry nominal p10…p90 plus the year's deflator `rf`.
 // =============================================================================
 
 // 1.000 paths give stable percentiles; the seeded shock matrix makes every run
@@ -206,17 +209,21 @@ function percentile(sorted, p) {
   return lo === hi ? sorted[lo] : sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
 }
 
-function bandsOf(byYear, startAge, extra) {
+// Per-year percentile bands. Inputs are real; the deflator is the same for every
+// path within a year, so nominal percentile = real percentile × rf exactly.
+function bandsOf(byYear, startAge, rf, extra) {
   return byYear.map((arr, y) => {
     const s = arr.slice().sort();
+    const nom = (p) => Math.round(percentile(s, p) * rf[y]);
     return {
       year: y + 1,
       age: startAge + y,
-      p10: Math.round(percentile(s, 10)),
-      p25: Math.round(percentile(s, 25)),
-      p50: Math.round(percentile(s, 50)),
-      p75: Math.round(percentile(s, 75)),
-      p90: Math.round(percentile(s, 90)),
+      rf: rf[y],
+      p10: nom(10),
+      p25: nom(25),
+      p50: nom(50),
+      p75: nom(75),
+      p90: nom(90),
       ...(extra ? extra(y) : {}),
     };
   });
@@ -228,6 +235,7 @@ function runStrategy(ctx, mode, needReal) {
   const incomeByYear = Array.from({ length: n }, () => new Float64Array(PATHS));
   const wealthByYear = Array.from({ length: n }, () => new Float64Array(PATHS));
   const pooled = new Float64Array(n * PATHS);
+  const pooledNom = new Float64Array(n * PATHS);
   const reachAge = new Float64Array(PATHS);
   const out = { income: new Float64Array(n), wealth: new Float64Array(n) };
   let neverShort = 0;
@@ -240,6 +248,7 @@ function runStrategy(ctx, mode, needReal) {
       incomeByYear[y][p] = out.income[y];
       wealthByYear[y][p] = out.wealth[y];
       pooled[y * PATHS + p] = out.income[y];
+      pooledNom[y * PATHS + p] = out.income[y] * ctx.rf[y];
       if (out.income[y] < needReal - 0.5) below = true;
     }
     if (res.shortYear === 0) neverShort++;
@@ -248,15 +257,20 @@ function runStrategy(ctx, mode, needReal) {
     reachAge[p] = res.shortYear === 0 ? startAge + n - 1 : startAge + res.shortYear - 2;
   }
 
-  const pensionMonthlyReal = (y) => Math.round(ctx.pension[y] / ctx.rf[y] / 12);
-  const incomeBands = bandsOf(incomeByYear, startAge, (y) => ({
-    pension: pensionMonthlyReal(y),
+  // Income bands (nominal, monthly) also carry the net pension, the bridge
+  // pre-payment and the need for that year — all nominal — for chart and tooltip.
+  const incomeBands = bandsOf(incomeByYear, startAge, ctx.rf, (y) => ({
+    pension: Math.round(ctx.pension[y] / 12),
     rate: mode === 'dynamic' ? vpwRate(ctx.g, n - y) : null,
-    bridgePrepay: mode === 'dynamic' ? Math.round(ctx.bridge[y] / ctx.rf[y] / 12) : 0,
+    bridgePrepay: mode === 'dynamic' ? Math.round(ctx.bridge[y] / 12) : 0,
+    ref: Math.round(needReal * ctx.rf[y]),
   }));
-  const wealthBands = bandsOf(wealthByYear, startAge);
+  const wealthBands = bandsOf(wealthByYear, startAge, ctx.rf);
   const pooledSorted = pooled.sort();
+  const pooledNomSorted = pooledNom.sort();
   const reachSorted = reachAge.sort();
+  const endRf = ctx.rf[n - 1];
+  const medianEndReal = Math.round(percentile(wealthByYear[n - 1].slice().sort(), 50));
 
   return {
     incomeBands,
@@ -265,11 +279,16 @@ function runStrategy(ctx, mode, needReal) {
     belowNeedPct: (belowNeed / PATHS) * 100,
     // "In 9 von 10 Fällen reicht das Depot mindestens bis Alter …"
     safeReachAge: Math.floor(percentile(reachSorted, 100 - SAFE_SHARE * 100)),
-    medianEndReal: wealthBands[n - 1].p50,
-    // Income "in a typical year", pooled over all years and paths.
-    incomeLow: Math.round(percentile(pooledSorted, 5)),
-    incomeMedian: Math.round(percentile(pooledSorted, 50)),
-    incomeHigh: Math.round(percentile(pooledSorted, 95)),
+    medianEndReal,
+    medianEnd: Math.round(medianEndReal * endRf),
+    // Income "in a typical year", pooled over all years and paths — nominal (what
+    // lands in the account that year) and real, each from its own distribution.
+    incomeLow: Math.round(percentile(pooledNomSorted, 5)),
+    incomeMedian: Math.round(percentile(pooledNomSorted, 50)),
+    incomeHigh: Math.round(percentile(pooledNomSorted, 95)),
+    incomeLowReal: Math.round(percentile(pooledSorted, 5)),
+    incomeMedianReal: Math.round(percentile(pooledSorted, 50)),
+    incomeHighReal: Math.round(percentile(pooledSorted, 95)),
   };
 }
 
@@ -297,11 +316,14 @@ function solveSafeNeed(ctx) {
 const EMPTY = {
   ready: false,
   need: 0,
+  needStart: 0,
   startAge: 0,
   endAge: 0,
   years: 0,
+  depot: 0,
   depotReal: 0,
   pensionNetMonthly: 0,
+  pensionNetStart: 0,
   pensionStartAge: 0,
   hasPension: false,
   fixed: null,
@@ -315,14 +337,22 @@ export function computeWithdrawalPlan() {
   const need = Math.max(0, Number(monthlyNeed.value) || 0);
   const fixed = runStrategy(ctx, 'fixed', need);
   const dynamic = runStrategy(ctx, 'dynamic', need);
+  const rf0 = ctx.rf[0];
+  const safeNeed = solveSafeNeed(ctx);
+  const pensionIdx = Math.min(ctx.n - 1, ctx.yearsUntilPension);
   return {
     ready: true,
+    // Real inputs (today's €) and their nominal value in the first plan year.
     need,
+    needStart: Math.round(need * rf0),
     startAge: ctx.startAge,
     endAge: ctx.startAge + ctx.n - 1,
     years: ctx.n,
-    depotReal: Math.round(ctx.depot0 / ctx.rf[0]),
+    depot: Math.round(ctx.depot0),
+    depotReal: Math.round(ctx.depot0 / rf0),
     pensionNetMonthly: ctx.pNet.monthly,
+    // Net pension in the € of the year it starts.
+    pensionNetStart: Math.round(ctx.pNet.monthly * ctx.rf[pensionIdx]),
     pensionKvpvRate: ctx.pNet.kvpvRate,
     pensionTaxRate: ctx.pNet.taxRate,
     pensionStartAge: ctx.startAge + ctx.yearsUntilPension,
@@ -332,7 +362,8 @@ export function computeWithdrawalPlan() {
     fixed: {
       ...fixed,
       emptyPct: 100 - fixed.neverShortPct,
-      safeNeed: solveSafeNeed(ctx),
+      safeNeedReal: safeNeed,
+      safeNeed: Math.round(safeNeed * rf0),
     },
     dynamic: {
       ...dynamic,

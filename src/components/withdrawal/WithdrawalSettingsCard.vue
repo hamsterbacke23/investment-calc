@@ -96,7 +96,10 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
       </div>
       <span class="setting-help">
         Brutto laut Renteninformation, in heutigem Geld.
-        <template v-if="hasPension && plan.ready">Netto nach KV/PV und Steuer ≈ <strong>{{ formatEUR(plan.pensionNetMonthly) }}</strong>.</template>
+        <template v-if="hasPension && plan.ready">
+          Netto nach KV/PV und Steuer bei Rentenbeginn ≈ <strong>{{ formatEUR(plan.pensionNetStart) }}</strong>
+          (≈ {{ formatEUR(plan.pensionNetMonthly) }} heutige Kaufkraft).
+        </template>
       </span>
 
       <template v-if="hasPension">

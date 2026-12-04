@@ -6,7 +6,8 @@
 //   { head }                              → section header (age)
 //   { kind: 'rate', label, value, note }  → the leading VPW withdrawal RATE
 //   { kind: 'proj', label, value, split?, range? } → subordinate € projection
-//   { amount, label, cls }                → generic percentile row (wealth chart)
+//   { amount, real?, label, cls }         → generic percentile row (wealth chart)
+// `real` = the same amount in today's purchasing power, shown small.
 defineProps({ rows: { type: Array, default: () => [] } });
 </script>
 
@@ -23,13 +24,14 @@ defineProps({ rows: { type: Array, default: () => [] } });
     <span v-else-if="r.kind === 'proj'" class="tt-proj-block">
       <span class="tt-proj-label">{{ r.label }}</span>
       <span class="tt-proj">{{ r.value }}</span>
+      <span v-if="r.real" class="tt-sub">{{ r.real }}</span>
       <span v-if="r.split" class="tt-sub">{{ r.split }}</span>
       <span v-if="r.range" class="tt-sub">{{ r.range }}</span>
     </span>
 
     <span v-else class="tt-row" :class="r.cls">
       <span class="tt-amount">{{ r.amount }}</span>
-      <span v-if="r.label" class="tt-label">{{ r.label }}</span>
+      <span v-if="r.label" class="tt-label">{{ r.label }}<template v-if="r.real"> · heute ≈ {{ r.real }}</template></span>
     </span>
   </template>
 </template>

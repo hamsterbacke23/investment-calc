@@ -62,8 +62,9 @@ describe('Feste Entnahme', () => {
     const { fixed, need } = computeWithdrawalPlan();
     expect(need).toBe(1500);
     expect(fixed.incomeBands).toHaveLength(30);
-    expect(fixed.incomeBands[0].p50).toBe(1500);
-    expect(fixed.incomeBands[0].p10).toBe(1500);
+    const y1 = fixed.incomeBands[0];
+    expect(Math.round(y1.p50 / y1.rf)).toBe(1500);
+    expect(Math.round(y1.p10 / y1.rf)).toBe(1500);
   });
 
   it('a higher need empties the depot more often and earlier', () => {
@@ -78,7 +79,7 @@ describe('Feste Entnahme', () => {
 
   it('the "safe" need really lasts in ~9 of 10 markets', () => {
     const { fixed: probe } = computeWithdrawalPlan();
-    monthlyNeed.value = probe.safeNeed;
+    monthlyNeed.value = probe.safeNeedReal;
     const atSafe = computeWithdrawalPlan().fixed;
     expect(atSafe.emptyPct).toBeLessThanOrEqual(10);
     expect(atSafe.emptyPct).toBeGreaterThan(5); // it is a ceiling, not a wide margin
@@ -113,8 +114,9 @@ describe('Dynamische Entnahme', () => {
 
   it('keeps the median income roughly flat in real terms (auto-calibrated g)', () => {
     const { dynamic } = computeWithdrawalPlan();
-    const first = dynamic.incomeBands[0].p50;
-    const last = dynamic.incomeBands[dynamic.incomeBands.length - 1].p50;
+    const real = (b) => b.p50 / b.rf;
+    const first = real(dynamic.incomeBands[0]);
+    const last = real(dynamic.incomeBands[dynamic.incomeBands.length - 1]);
     // Only the rising taxable-gain share lets it slip a little — no halving.
     expect(last / first).toBeGreaterThan(0.8);
     expect(last / first).toBeLessThan(1.1);
@@ -138,7 +140,10 @@ describe('Dynamische Entnahme', () => {
     pensionMonthly.value = 1300;
     withdrawalStartAge.value = 59;
     pensionStartAge.value = 63;
-    const at = (ib, age) => ib.find((b) => b.age === age).p50;
+    const at = (ib, age) => {
+      const b = ib.find((x) => x.age === age);
+      return b.p50 / b.rf; // real, so inflation doesn't masquerade as a step
+    };
     bridgeIncome.value = false;
     const no = computeWithdrawalPlan().dynamic.incomeBands;
     bridgeIncome.value = true;
@@ -148,6 +153,23 @@ describe('Dynamische Entnahme', () => {
     const stepBr = Math.abs(at(br, 63) / at(br, 62) - 1);
     expect(stepBr).toBeLessThan(stepNo);
     expect(stepBr).toBeLessThan(0.05);
+  });
+});
+
+describe('nominal vs. real', () => {
+  it('every nominal figure is the real one inflated to its year', () => {
+    const plan = computeWithdrawalPlan();
+    const rf0 = plan.fixed.incomeBands[0].rf;
+    const rfEnd = plan.fixed.wealthBands.at(-1).rf;
+    // Withdrawal starts after the 1-year growth phase → year 1 is 1 year out.
+    expect(rf0).toBeCloseTo(1.025, 6);
+    expect(plan.needStart).toBe(Math.round(1500 * rf0));
+    expect(plan.depot).toBe(500000);
+    expect(plan.depotReal).toBe(Math.round(500000 / rf0));
+    expect(Math.abs(plan.fixed.safeNeed - plan.fixed.safeNeedReal * rf0)).toBeLessThanOrEqual(1);
+    expect(Math.abs(plan.fixed.medianEnd - plan.fixed.medianEndReal * rfEnd)).toBeLessThanOrEqual(1);
+    // Nominal incomes are later-year € → above their real counterparts.
+    expect(plan.dynamic.incomeMedian).toBeGreaterThan(plan.dynamic.incomeMedianReal);
   });
 });
 

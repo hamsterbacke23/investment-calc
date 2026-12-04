@@ -12,8 +12,8 @@ const props = defineProps({
   caption: { type: String, default: '' },
   // 'wealth' → depot percentiles; 'income' → monthly income tooltip.
   variant: { type: String, default: 'wealth' },
-  // Optional horizontal reference line (e.g. the monthly need).
-  refValue: { type: Number, default: null },
+  // Optional reference series read from each point's `ref` (e.g. the monthly need,
+  // nominal — so it rises with inflation), drawn dashed and named in the legend.
   refLabel: { type: String, default: '' },
 });
 
@@ -33,10 +33,12 @@ const hoverLeave = (e) => { if (e.pointerType === 'mouse') activeYear.value = nu
 
 const currentYear = new Date().getFullYear();
 
+const hasRef = computed(() => props.data.some((d) => d.ref > 0));
 const maxScale = computed(() =>
-  Math.max(1, ...props.data.map((d) => d.p90), props.refValue ? props.refValue * 1.1 : 0),
+  Math.max(1, ...props.data.map((d) => Math.max(d.p90, hasRef.value ? (d.ref || 0) * 1.08 : 0))),
 );
-const refY = computed(() => (props.refValue ? py(props.refValue) : null));
+// Nominal € → today's purchasing power for the tooltip (rf = that year's deflator).
+const real = (d, v) => formatEUR(d.rf ? v / d.rf : v);
 
 const yTicks = computed(() => {
   const max = maxScale.value;
@@ -69,6 +71,7 @@ const seriesPoints = (key) =>
   props.data.map((d, i) => `${px(i).toFixed(2)},${py(d[key]).toFixed(2)}`).join(' ');
 const medianPoints = computed(() => seriesPoints('p50'));
 const p10Points = computed(() => seriesPoints('p10')); // "schlechter Markt" guide line
+const refPoints = computed(() => (hasRef.value ? seriesPoints('ref') : ''));
 
 const activeData = computed(() =>
   activeYear.value === null ? null : props.data.find((d) => d.year === activeYear.value) || null,
@@ -87,10 +90,10 @@ function tooltipRows(d) {
   if (props.variant === 'income') return incomeRows(d);
   return [
     { head: `Alter ${d.age} (Jahr ${d.year})` },
-    { amount: formatEUR(d.p90), label: 'gute Börse (P90)', cls: 'gain-pos' },
-    { amount: formatEUR(d.p50), label: 'Median', cls: 'gain-total' },
+    { amount: formatEUR(d.p90), real: real(d, d.p90), label: 'gute Börse (P90)', cls: 'gain-pos' },
+    { amount: formatEUR(d.p50), real: real(d, d.p50), label: 'Median', cls: 'gain-total' },
     { amount: `${formatEUR(d.p25)} – ${formatEUR(d.p75)}`, label: 'wahrscheinlich (25–75 %)', cls: 'tt-muted' },
-    { amount: formatEUR(d.p10), label: 'schlechte Börse (P10)', cls: d.p10 <= 0 ? 'gain-neg' : 'tt-muted' },
+    { amount: formatEUR(d.p10), real: real(d, d.p10), label: 'schlechte Börse (P10)', cls: d.p10 <= 0 ? 'gain-neg' : 'tt-muted' },
   ];
 }
 
@@ -105,6 +108,7 @@ function incomeRows(d) {
     kind: 'proj',
     label: 'Monatseinkommen netto · Median',
     value: `${formatEUR(d.p50)}/Monat`,
+    real: `≈ ${real(d, d.p50)} heutige Kaufkraft`,
     range: `8 von 10 Fällen: ${formatEUR(d.p10)}–${formatEUR(d.p90)}`,
   };
   // Decompose the median into its sources. During the income-bridge years the
@@ -147,7 +151,7 @@ function incomeRows(d) {
       <span class="legend-item" title="10. Perzentil: nur 1 von 10 simulierten Marktverläufen ist schlechter">
         <span class="legend-swatch legend-swatch--line legend-swatch--p10"></span>schlechte Börse (P10)
       </span>
-      <span v-if="refValue" class="legend-item">
+      <span v-if="hasRef" class="legend-item">
         <span class="legend-swatch legend-swatch--line legend-swatch--ref"></span>{{ refLabel }}
       </span>
     </div>
@@ -167,12 +171,7 @@ function incomeRows(d) {
           <polygon class="fan-band fan-band--inner" :points="innerBandPoints" />
           <polyline class="fan-p10" :points="p10Points" vector-effect="non-scaling-stroke" />
           <polyline class="fan-median" :points="medianPoints" vector-effect="non-scaling-stroke" />
-          <line
-            v-if="refY !== null"
-            class="fan-ref"
-            x1="0" x2="100" :y1="refY" :y2="refY"
-            vector-effect="non-scaling-stroke"
-          />
+          <polyline v-if="hasRef" class="fan-ref" :points="refPoints" vector-effect="non-scaling-stroke" />
         </svg>
 
         <div
