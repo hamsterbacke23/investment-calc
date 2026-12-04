@@ -35,7 +35,7 @@ const summary = (d) => {
   if (!d) return '';
   const k = Math.round((d.ic || 0) / 1000);
   const yrs = d.dy ?? '?';
-  const need = d.mn !== undefined ? ` · ${Math.round(d.mn)} €/M Bedarf` : '';
+  const need = d.mn !== undefined ? ` · ${Math.round(d.mn)} €/M Minimum` : '';
   return `${k}k Start · ${yrs} J${need}`;
 };
 

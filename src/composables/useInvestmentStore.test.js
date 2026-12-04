@@ -160,7 +160,7 @@ describe('share-link round-trip', () => {
     // Scramble everything, then restore from the link.
     initialCapital.value = 1; durationYears.value = 1; reinvestGains.value = true;
     inflationRate.value = 0; withdrawalPlanYears.value = 1; bequest.value = 0;
-    withdrawalReturnRate.value = 0; withdrawalMode.value = 'real'; pensionMonthly.value = 0; monthlyNeed.value = 1;
+    withdrawalReturnRate.value = 0; withdrawalMode.value = 'floor'; pensionMonthly.value = 0; monthlyNeed.value = 1;
     pensionStartAge.value = 67; withdrawalStartAge.value = 60; pensionHasChildren.value = true;
     bridgeIncome.value = false; withdrawalVolatility.value = 15; targetSuccessRate.value = 90;
     etfCostRate.value = 0.2; vpwReturn.value = 4; returnScenario.value = 'avg';
@@ -276,13 +276,13 @@ describe('saved scenarios', () => {
 
   it('restores a saved scenario via applyScenario', () => {
     initialCapital.value = 11111;
-    withdrawalMode.value = 'real';
+    withdrawalMode.value = 'floor';
     const { id } = saveScenario('Snapshot');
     initialCapital.value = 22222;
     withdrawalMode.value = 'dynamic';
     expect(applyScenario(id)).toBe(true);
     expect(initialCapital.value).toBe(11111);
-    expect(withdrawalMode.value).toBe('real');
+    expect(withdrawalMode.value).toBe('floor');
   });
 
   it('deletes a scenario and reloads from storage', () => {
@@ -306,9 +306,9 @@ describe('saved scenarios', () => {
 });
 
 describe('legacy withdrawal mode', () => {
-  it('reads an old "nominal" link as the fixed strategy', () => {
+  it('reads old fixed-mode links ("nominal", "real") as the minimum strategy', () => {
     withdrawalMode.value = 'dynamic';
     applyState({ wm: 'nominal' });
-    expect(withdrawalMode.value).toBe('real');
+    expect(withdrawalMode.value).toBe('floor');
   });
 });

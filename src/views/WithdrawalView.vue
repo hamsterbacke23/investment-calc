@@ -11,14 +11,14 @@ import { sidebarInert } from '../composables/useSettingsPanel.js';
 // 'income' = monthly net income; 'wealth' = depot value. Both in today's money.
 const chartMode = ref('income');
 const plan = computed(() => withdrawalPlan.value);
-const strategy = computed(() => (withdrawalMode.value === 'dynamic' ? plan.value.dynamic : plan.value.fixed));
+const strategy = computed(() => (withdrawalMode.value === 'dynamic' ? plan.value.dynamic : plan.value.floor));
 const chartData = computed(() => {
   if (!strategy.value) return [];
   return chartMode.value === 'income' ? strategy.value.incomeBands : strategy.value.wealthBands;
 });
 
 const caption = computed(() => {
-  const who = withdrawalMode.value === 'dynamic' ? 'Dynamische Entnahme' : 'Feste Entnahme';
+  const who = withdrawalMode.value === 'dynamic' ? 'Ohne Minimum' : 'Mit Minimum';
   return chartMode.value === 'income'
     ? `${who} · Alter · Monatseinkommen netto, nominal${plan.value.hasPension ? ' (inkl. Rente)' : ''} — Linie: Median, Flächen: Spanne aus 1.000 Börsenverläufen; Tooltip zeigt zusätzlich die heutige Kaufkraft`
     : `${who} · Alter · Depotwert nominal — Linie: Median, Flächen: Spanne aus 1.000 Börsenverläufen; Tooltip zeigt zusätzlich die heutige Kaufkraft`;
@@ -43,11 +43,11 @@ const ageLabel = (d) => String(d.age);
             <button
               type="button"
               class="segmented-btn"
-              :class="{ active: withdrawalMode === 'real' }"
-              :aria-pressed="withdrawalMode === 'real'"
-              @click="withdrawalMode = 'real'"
+              :class="{ active: withdrawalMode === 'floor' }"
+              :aria-pressed="withdrawalMode === 'floor'"
+              @click="withdrawalMode = 'floor'"
             >
-              Fest
+              Mit Minimum
             </button>
             <button
               type="button"
@@ -56,7 +56,7 @@ const ageLabel = (d) => String(d.age);
               :aria-pressed="withdrawalMode === 'dynamic'"
               @click="withdrawalMode = 'dynamic'"
             >
-              Dynamisch
+              Ohne Minimum
             </button>
           </div>
           <div class="segmented segmented--compact">
@@ -85,7 +85,7 @@ const ageLabel = (d) => String(d.age);
           :data="chartData"
           :variant="chartMode"
           :x-label-fn="ageLabel"
-          ref-label="Bedarf (mit Inflation)"
+          ref-label="Minimum (mit Inflation)"
           :caption="caption"
         />
       </template>

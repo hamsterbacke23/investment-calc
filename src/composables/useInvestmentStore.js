@@ -44,21 +44,22 @@ export const transactions = ref([
 ]);
 
 // --- Withdrawal phase state ---
-// Monatlicher Bedarf: what you want to live on per month — net, in today's
-// purchasing power, INCLUDING the (net) statutory pension once it runs. The fixed
-// strategy pays exactly this (inflation-adjusted) until the depot runs dry; the
-// dynamic strategy is measured against it.
-export const monthlyNeed = ref(500);
+// Monatliches Minimum: what you need at least per month — net, in today's
+// purchasing power, INCLUDING the (net) statutory pension once it runs. The floor
+// strategy never pays less (while the depot lasts); the pure dynamic strategy is
+// measured against it.
+export const monthlyNeed = ref(250);
 export const withdrawalPlanYears = ref(30);
 // Ziel-Restkapital am Ende / Erbe (heutige Kaufkraft, €). 0 = im Median vollständig verbrauchen.
 export const bequest = ref(0);
 export const withdrawalReturnRate = ref(6);
-// Which strategy the withdrawal chart shows: 'real' (feste Entnahme — the need,
-// inflation-adjusted) | 'dynamic' (VPW — a share of the current depot each year).
-// Both are always computed and shown side by side. Legacy 'nominal' (fixed €, falling
-// purchasing power) is no longer offered and is read as 'real'.
-export const withdrawalMode = ref('real');
-const normalizeMode = (m) => (m === 'dynamic' ? 'dynamic' : m === 'real' || m === 'nominal' ? 'real' : null);
+// Which strategy the withdrawal chart shows: 'floor' (dynamic, but never below the
+// monthly minimum) | 'dynamic' (pure VPW). Both are always computed and shown side
+// by side. Legacy modes from older links ('real', 'nominal' — fixed withdrawals,
+// no longer offered) are read as 'floor'.
+export const withdrawalMode = ref('floor');
+const normalizeMode = (m) =>
+  m === 'dynamic' ? 'dynamic' : m === 'floor' || m === 'real' || m === 'nominal' ? 'floor' : null;
 
 // --- Pension (Gesetzliche Rente) ---
 // pensionMonthly is given in today's purchasing power (€/Monat, brutto).
@@ -138,7 +139,7 @@ export function applyState(data) {
   if (data.dy !== undefined) durationYears.value = clampYear(data.dy, 15);
   if (data.rg !== undefined) reinvestGains.value = !!data.rg;
   if (data.ir !== undefined) inflationRate.value = clampNum(data.ir, 0, 20, 2.5);
-  if (data.mn !== undefined) monthlyNeed.value = clampNum(data.mn, 0, 1e6, 500);
+  if (data.mn !== undefined) monthlyNeed.value = clampNum(data.mn, 0, 1e6, 250);
   if (data.wpy !== undefined) withdrawalPlanYears.value = clampNum(data.wpy, 1, 80, 30);
   if (data.bq !== undefined) bequest.value = clampNum(data.bq, 0, 1e9, 0);
   if (data.wrr !== undefined) withdrawalReturnRate.value = clampNum(data.wrr, 0, 20, 6);
@@ -253,7 +254,7 @@ export function loadFromLocal() {
     }
     if (parsed.monthlyNeed !== undefined) {
       const v = Number(parsed.monthlyNeed);
-      monthlyNeed.value = Number.isFinite(v) ? Math.min(1e6, Math.max(0, v)) : 500;
+      monthlyNeed.value = Number.isFinite(v) ? Math.min(1e6, Math.max(0, v)) : 250;
     }
     if (parsed.withdrawalPlanYears !== undefined) {
       const years = Number(parsed.withdrawalPlanYears);

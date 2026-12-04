@@ -57,47 +57,59 @@ describe('VPW amortisation rate', () => {
   });
 });
 
-describe('Feste Entnahme', () => {
-  it('pays exactly the need (real, net) while the depot lasts', () => {
-    const { fixed, need } = computeWithdrawalPlan();
-    expect(need).toBe(1500);
-    expect(fixed.incomeBands).toHaveLength(30);
-    const y1 = fixed.incomeBands[0];
-    expect(Math.round(y1.p50 / y1.rf)).toBe(1500);
-    expect(Math.round(y1.p10 / y1.rf)).toBe(1500);
+describe('Dynamisch mit Minimum', () => {
+  it('never pays less than the minimum while the depot lasts — and more in good years', () => {
+    monthlyNeed.value = 1200;
+    const { floor, dynamic } = computeWithdrawalPlan();
+    const y1 = floor.incomeBands[0];
+    expect(Math.round(y1.p10 / y1.rf)).toBeGreaterThanOrEqual(1200);
+    // Upside: good markets pay above the minimum, like the pure dynamic strategy.
+    expect(Math.round(y1.p90 / y1.rf)).toBeGreaterThan(1200);
+    expect(floor.incomeHighReal).toBeGreaterThan(1200);
+    // The reserve protects the bottom: bad years pay more than pure dynamic, and the
+    // minimum is missed far less often than pure dynamic falls below it.
+    expect(floor.incomeLowReal).toBeGreaterThan(dynamic.incomeLowReal);
+    expect(floor.emptyPct).toBeLessThan(dynamic.belowNeedPct);
   });
 
-  it('a higher need empties the depot more often and earlier', () => {
+  it('a big depot keeps the minimum safe AND pays well above it (floor + upside)', () => {
+    monthlyNeed.value = 600;
+    const { floor } = computeWithdrawalPlan();
+    expect(floor.emptyPct).toBeLessThan(5);
+    expect(floor.incomeMedianReal).toBeGreaterThan(1200);
+  });
+
+  it('a higher minimum empties the depot more often and earlier', () => {
     monthlyNeed.value = 1000;
-    const low = computeWithdrawalPlan().fixed;
+    const low = computeWithdrawalPlan().floor;
     monthlyNeed.value = 2500;
-    const high = computeWithdrawalPlan().fixed;
+    const high = computeWithdrawalPlan().floor;
     expect(high.emptyPct).toBeGreaterThan(low.emptyPct);
     expect(high.safeReachAge).toBeLessThanOrEqual(low.safeReachAge);
-    expect(high.medianEndReal).toBeLessThan(low.medianEndReal);
   });
 
-  it('the "safe" need really lasts in ~9 of 10 markets', () => {
-    const { fixed: probe } = computeWithdrawalPlan();
+  it('the highest "safe" minimum really holds in ~9 of 10 markets', () => {
+    const { floor: probe } = computeWithdrawalPlan();
     monthlyNeed.value = probe.safeNeedReal;
-    const atSafe = computeWithdrawalPlan().fixed;
+    const atSafe = computeWithdrawalPlan().floor;
     expect(atSafe.emptyPct).toBeLessThanOrEqual(10);
     expect(atSafe.emptyPct).toBeGreaterThan(5); // it is a ceiling, not a wide margin
     expect(atSafe.safeReachAge).toBe(89);
   });
 
-  it('a need of 0 never empties the depot', () => {
+  it('a minimum of 0 is the same as pure dynamic', () => {
     monthlyNeed.value = 0;
-    const { fixed } = computeWithdrawalPlan();
-    expect(fixed.emptyPct).toBe(0);
-    expect(fixed.medianEndReal).toBeGreaterThan(0);
+    const { floor, dynamic } = computeWithdrawalPlan();
+    expect(floor.emptyPct).toBe(0);
+    expect(floor.incomeMedian).toBe(dynamic.incomeMedian);
+    expect(floor.incomeLow).toBe(dynamic.incomeLow);
   });
 
   it('is deterministic — identical inputs give identical results', () => {
     const a = computeWithdrawalPlan();
     const b = computeWithdrawalPlan();
-    expect(b.fixed.emptyPct).toBe(a.fixed.emptyPct);
-    expect(b.fixed.safeNeed).toBe(a.fixed.safeNeed);
+    expect(b.floor.emptyPct).toBe(a.floor.emptyPct);
+    expect(b.floor.safeNeed).toBe(a.floor.safeNeed);
     expect(b.dynamic.incomeMedian).toBe(a.dynamic.incomeMedian);
   });
 });
@@ -159,15 +171,15 @@ describe('Dynamische Entnahme', () => {
 describe('nominal vs. real', () => {
   it('every nominal figure is the real one inflated to its year', () => {
     const plan = computeWithdrawalPlan();
-    const rf0 = plan.fixed.incomeBands[0].rf;
-    const rfEnd = plan.fixed.wealthBands.at(-1).rf;
+    const rf0 = plan.floor.incomeBands[0].rf;
+    const rfEnd = plan.floor.wealthBands.at(-1).rf;
     // Withdrawal starts after the 1-year growth phase → year 1 is 1 year out.
     expect(rf0).toBeCloseTo(1.025, 6);
     expect(plan.needStart).toBe(Math.round(1500 * rf0));
     expect(plan.depot).toBe(500000);
     expect(plan.depotReal).toBe(Math.round(500000 / rf0));
-    expect(Math.abs(plan.fixed.safeNeed - plan.fixed.safeNeedReal * rf0)).toBeLessThanOrEqual(1);
-    expect(Math.abs(plan.fixed.medianEnd - plan.fixed.medianEndReal * rfEnd)).toBeLessThanOrEqual(1);
+    expect(Math.abs(plan.floor.safeNeed - plan.floor.safeNeedReal * rf0)).toBeLessThanOrEqual(1);
+    expect(Math.abs(plan.floor.medianEnd - plan.floor.medianEndReal * rfEnd)).toBeLessThanOrEqual(1);
     // Nominal incomes are later-year € → above their real counterparts.
     expect(plan.dynamic.incomeMedian).toBeGreaterThan(plan.dynamic.incomeMedianReal);
   });
@@ -182,7 +194,7 @@ describe('Rente', () => {
     expect(plan.pensionNetMonthly).toBeGreaterThan(1500 * 0.8);
     expect(plan.pensionNetMonthly).toBeLessThan(1500);
     // The pension carries most of the 1.500 € need → the depot almost never runs dry.
-    expect(plan.fixed.emptyPct).toBeLessThan(5);
+    expect(plan.floor.emptyPct).toBeLessThan(5);
   });
 });
 
@@ -190,5 +202,5 @@ it('returns an empty plan when there is no capital', () => {
   initialCapital.value = 0;
   const plan = computeWithdrawalPlan();
   expect(plan.ready).toBe(false);
-  expect(plan.fixed).toBeNull();
+  expect(plan.floor).toBeNull();
 });

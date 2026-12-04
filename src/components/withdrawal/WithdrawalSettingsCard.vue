@@ -58,14 +58,15 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
     <h3>Deine Situation</h3>
 
     <div class="setting-group">
-      <label class="setting-label-text" for="need-input">Monatlicher Bedarf</label>
+      <label class="setting-label-text" for="need-input">Monatliches Minimum</label>
       <div class="setting-row">
         <input id="need-input" type="number" v-model.number="monthlyNeed" min="0" step="50" inputmode="numeric" />
         <span class="setting-value">€/Monat</span>
       </div>
-      <input type="range" v-model.number="monthlyNeed" min="0" max="6000" step="50" aria-label="Monatlicher Bedarf" />
+      <input type="range" v-model.number="monthlyNeed" min="0" max="6000" step="50" aria-label="Monatliches Minimum" />
       <span class="setting-help">
-        Was du monatlich ausgeben willst – netto, in heutigem Geld. Die Inflation rechnet der Rechner selbst ein.
+        So viel brauchst du mindestens im Monat – netto, in heutigem Geld, inklusive Rente. In guten Jahren
+        darf es mehr sein, darunter soll es nicht fallen. Die Inflation rechnet der Rechner selbst ein.
       </span>
     </div>
 
@@ -184,7 +185,7 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
           class="setting-label setting-label--inline"
         >
           <input type="checkbox" v-model="bridgeIncome" />
-          <span>Dynamisch: Einkommen über Rentenbeginn glätten</span>
+          <span>Ohne Minimum: Einkommen über Rentenbeginn glätten</span>
           <span class="setting-hint">– Depot zahlt die Rente bis {{ pensionStartAge }} vor</span>
         </label>
       </div>

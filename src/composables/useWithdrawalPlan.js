@@ -28,18 +28,27 @@ import { finalBalance, totalInvested } from './useGrowthCalculations.js';
 import { normalShockMatrix } from '../utils/random.js';
 
 // =============================================================================
-// Entnahmephase — two strategies, always computed side by side:
+// Entnahmephase — two strategies, always computed side by side. Both sell a share
+// of the CURRENT depot each year (VPW), sized so the depot is used up exactly at
+// the planning age:
 //
-//   FEST (fixed)     You take your monthly need (net, today's purchasing power,
-//                    inflation-adjusted every year) until the depot runs dry.
-//                    → How likely is it to run dry? Until what age does it last
-//                      in 9 of 10 markets? What is left over?
+//   MIT MINIMUM (floor)   Floor + upside: first the money for your monthly minimum
+//                         (net, today's purchasing power, on top of the pension) up
+//                         to the planning age is set aside — sized for a POOR market
+//                         (10th-percentile return over the remaining years). You draw
+//                         the minimum every year, and only the capital ABOVE that
+//                         reserve is drawn dynamically.
+//                         Big depot → lots of upside; tight depot → it behaves like a
+//                         safe fixed withdrawal. A bad market can still eat into the
+//                         reserve (it stays invested), after which only the pension
+//                         is left.
+//                         → Income range, chance the minimum can't be held, the age
+//                           it holds to in 9 of 10 markets, the highest minimum
+//                           that holds in 9 of 10 markets.
 //
-//   DYNAMISCH (VPW)  Each year you sell a share of the CURRENT depot, sized so the
-//                    depot is used up exactly at the planning age. It never runs
-//                    dry early, but your income moves with the market.
-//                    → In what range does your income lie? How likely is it to
-//                      fall below your need in some year?
+//   OHNE MINIMUM (dynamic) Pure VPW. Never runs dry early, but income can fall
+//                         below the minimum.
+//                         → Income range, chance to fall below the minimum.
 //
 // Every € figure that leaves this module is MONTHLY and NET of tax, includes the
 // net statutory pension once it runs, and comes in two flavours: nominal (the €
@@ -154,16 +163,50 @@ function buildContext() {
   };
 }
 
+// --- Reserve for the minimum (floor mode) -----------------------------------------
+// Real capital needed at the start of year y to pay the remaining minimum gap (need
+// minus net pension, annual, net) until the planning age if the market does poorly:
+// discounted at the 10th-percentile annualised real return over the remaining m
+// years, exp(μ_real + z₁₀·σ/√m) − 1 — negative for short horizons, so the reserve
+// then exceeds the plain sum. Path-independent → cached per minimum.
+const Z10 = -1.2816;
+function floorReserve(ctx, needReal) {
+  if (ctx.reserveCache && ctx.reserveCache.need === needReal) return ctx.reserveCache.arr;
+  const { n, rf, pension, sigma, driftLog, i } = ctx;
+  const realLog = driftLog - Math.log(1 + i);
+  const gap = new Float64Array(n);
+  for (let k = 0; k < n; k++) gap[k] = Math.max(0, needReal * 12 - pension[k] / rf[k]);
+  const arr = new Float64Array(n);
+  for (let y = 0; y < n; y++) {
+    const m = n - y;
+    const r = Math.exp(realLog + (Z10 * sigma) / Math.sqrt(m)) - 1;
+    let pv = 0;
+    let disc = 1;
+    for (let k = y; k < n; k++) {
+      pv += gap[k] / disc;
+      disc *= 1 + r;
+    }
+    arr[y] = pv;
+  }
+  ctx.reserveCache = { need: needReal, arr };
+  return arr;
+}
+
 // --- One market path ------------------------------------------------------------
-// mode 'fixed': sell what is needed for `needReal` (net, monthly, today's €) minus the
-// net pension; 'dynamic': sell vpwRate × (depot − floor) (+ bridge pre-payment).
+// 'dynamic': sell vpwRate × (depot − bequest floor) (+ bridge pre-payment).
+// 'floor':   sell what the minimum `needReal` (net, monthly, today's €) needs on top
+//            of the net pension, plus vpwRate × (depot − bequest − reserve), where the
+//            reserve funds the remaining minimum to the planning age in a poor market.
 // Writes per-year real monthly income / real depot into `out` when given. Returns
-// the first plan year in which the planned sale could not be paid in full (0 = never).
+// the first plan year in which the minimum could not be paid (0 = never; always 0
+// for 'dynamic', which has no minimum).
 function simulate(ctx, shockRow, mode, needReal, out) {
   const { n, rf, pension, bridge, floors, g, sigma, driftLog } = ctx;
   let depot = ctx.depot0;
   let basis = ctx.basis0;
   let shortYear = 0;
+
+  const reserveReal = mode === 'floor' ? floorReserve(ctx, needReal) : null;
 
   for (let Y = 1; Y <= n; Y++) {
     const y = Y - 1;
@@ -176,9 +219,13 @@ function simulate(ctx, shockRow, mode, needReal, out) {
     const vorabTax = Math.max(0, tfVorab - FREIBETRAG) * TAX_RATE;
 
     let planned;
-    if (mode === 'fixed') {
+    let minSale = 0;
+    if (mode === 'floor') {
       const netTarget = Math.max(0, needReal * 12 * rf[y] - pension[y]);
-      planned = netTarget > 0 ? grossForNet(netTarget, gainFrac, freeLeft) : 0;
+      minSale = netTarget > 0 ? grossForNet(netTarget, gainFrac, freeLeft) : 0;
+      // Capital needed for this and all later years' minimum, in this year's €.
+      const reserve = reserveReal[y] * rf[y];
+      planned = minSale + Math.max(0, grown - floors[y] - reserve) * vpwRate(g, n - y);
     } else {
       planned = Math.max(0, grown - floors[y]) * vpwRate(g, n - y) + bridge[y];
     }
@@ -189,7 +236,7 @@ function simulate(ctx, shockRow, mode, needReal, out) {
     // (§19 InvStG — no double taxation on the later sale).
     basis = Math.max(0, basis - (sale - realized)) + vorab;
     depot = Math.max(0, grown - sale - vorabTax);
-    if (!shortYear && sale < planned - 0.5) shortYear = Y;
+    if (!shortYear && sale < minSale - 0.5) shortYear = Y;
 
     if (out) {
       out.income[y] = (sale - saleTax + pension[y]) / rf[y] / 12;
@@ -292,14 +339,14 @@ function runStrategy(ctx, mode, needReal) {
   };
 }
 
-// Largest monthly need the fixed strategy pays in full until the planning age in
-// at least 9 of 10 market paths (bisection; each test stops early on failure).
+// Highest monthly minimum the floor strategy holds until the planning age in at
+// least 9 of 10 market paths (bisection; each test stops early on failure).
 function solveSafeNeed(ctx) {
   const allowedFails = Math.floor(PATHS * (1 - SAFE_SHARE));
   const lasts = (need) => {
     let fails = 0;
     for (let p = 0; p < PATHS; p++) {
-      if (simulate(ctx, ctx.shocks[p], 'fixed', need, null).shortYear !== 0 && ++fails > allowedFails) return false;
+      if (simulate(ctx, ctx.shocks[p], 'floor', need, null).shortYear !== 0 && ++fails > allowedFails) return false;
     }
     return true;
   };
@@ -326,7 +373,7 @@ const EMPTY = {
   pensionNetStart: 0,
   pensionStartAge: 0,
   hasPension: false,
-  fixed: null,
+  floor: null,
   dynamic: null,
 };
 
@@ -335,7 +382,7 @@ export function computeWithdrawalPlan() {
   const ctx = buildContext();
   if (!ctx) return EMPTY;
   const need = Math.max(0, Number(monthlyNeed.value) || 0);
-  const fixed = runStrategy(ctx, 'fixed', need);
+  const floor = runStrategy(ctx, 'floor', need);
   const dynamic = runStrategy(ctx, 'dynamic', need);
   const rf0 = ctx.rf[0];
   const safeNeed = solveSafeNeed(ctx);
@@ -359,17 +406,16 @@ export function computeWithdrawalPlan() {
     hasPension: ctx.pNet.monthly > 0,
     bridgeActive: ctx.bridgeActive,
     bequestReal: ctx.bequestReal,
-    fixed: {
-      ...fixed,
-      emptyPct: 100 - fixed.neverShortPct,
+    startRatePct: vpwRate(ctx.g, ctx.n) * 100,
+    vpwReturnPct: ctx.g * 100,
+    floor: {
+      ...floor,
+      // Chance the minimum can no longer be paid before the planning age.
+      emptyPct: 100 - floor.neverShortPct,
       safeNeedReal: safeNeed,
       safeNeed: Math.round(safeNeed * rf0),
     },
-    dynamic: {
-      ...dynamic,
-      startRatePct: vpwRate(ctx.g, ctx.n) * 100,
-      vpwReturnPct: ctx.g * 100,
-    },
+    dynamic,
   };
 }
 

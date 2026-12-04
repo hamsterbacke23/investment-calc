@@ -12,7 +12,7 @@ import { formatEUR } from '../../utils/tax.js';
 import MoneyPair from '../MoneyPair.vue';
 
 const plan = computed(() => withdrawalPlan.value);
-const fx = computed(() => plan.value.fixed);
+const fl = computed(() => plan.value.floor);
 const dy = computed(() => plan.value.dynamic);
 
 // "9,7 %" — one decimal, but no false precision at the edges.
@@ -29,65 +29,75 @@ const range = (lo, hi) => `${formatEUR(lo).replace(' €', '')} – ${formatEUR(
 // Colour of a "how likely is something bad" percentage.
 const riskTone = (v) => (v <= 10 ? 'tone--good' : v <= 30 ? '' : 'tone--warn');
 
-const reachesEnd = computed(() => fx.value && fx.value.safeReachAge >= plan.value.endAge);
+const holdsToEnd = computed(() => fl.value && fl.value.safeReachAge >= plan.value.endAge);
+// The user's minimum vs. the highest one that holds in 9 of 10 markets.
+const headroom = computed(() => (fl.value ? fl.value.safeNeedReal - plan.value.need : 0));
 </script>
 
 <template>
   <section v-if="plan.ready" class="card results-card" aria-labelledby="results-title">
-    <h2 id="results-title" class="results-title">Wie lange reicht dein Depot?</h2>
+    <h2 id="results-title" class="results-title">Wie viel kannst du entnehmen?</h2>
     <p class="results-sub">
       {{ formatEUR(plan.depot) }} Startvermögen (≈ {{ formatEUR(plan.depotReal) }} heutige Kaufkraft),
-      {{ formatEUR(plan.need) }} Bedarf pro Monat in heutigem Geld, von {{ plan.startAge }} bis {{ plan.endAge }}.
+      Minimum {{ formatEUR(plan.need) }} pro Monat in heutigem Geld, von {{ plan.startAge }} bis {{ plan.endAge }}.
     </p>
 
     <div class="results-grid">
-      <!-- Feste Entnahme -->
-      <article class="strategy" :class="{ active: withdrawalMode === 'real' }">
-        <h3 class="strategy-name">Feste Entnahme</h3>
+      <!-- Dynamisch mit Minimum -->
+      <article class="strategy" :class="{ active: withdrawalMode === 'floor' }">
+        <h3 class="strategy-name">Mit Minimum</h3>
         <p class="strategy-desc">
-          Du entnimmst jeden Monat deinen Bedarf – jedes Jahr an die Inflation angepasst –, solange das Depot reicht.
+          Zuerst wird das Geld für dein Minimum bis {{ plan.endAge }} zurückgelegt – vorsichtig, für eine schlechte Börse gerechnet.
+          Nur was darüber liegt, wird dynamisch entnommen: in guten Jahren mehr, aber nie weniger als dein Minimum.
+          Reicht das Depot dafür nicht, bleibt danach nur die Rente.
           <template v-if="plan.hasPension">
-            Ab {{ plan.pensionStartAge }} trägt die Rente {{ formatEUR(plan.pensionNetStart) }} davon
-            (≈ {{ formatEUR(plan.pensionNetMonthly) }} heutige Kaufkraft).
+            Ab {{ plan.pensionStartAge }} trägt die Rente {{ formatEUR(plan.pensionNetStart) }}
+            (≈ {{ formatEUR(plan.pensionNetMonthly) }} heutige Kaufkraft) zum Minimum bei.
           </template>
         </p>
-        <p class="strategy-lead">Im ersten Jahr (mit {{ plan.startAge }}) kommen monatlich</p>
+        <p class="strategy-lead">Höchstes Minimum, das in 9 von 10 Fällen bis {{ plan.endAge }} hält</p>
         <p class="strategy-big">
           <MoneyPair
-            :nominal="formatEUR(plan.needStart)"
+            :nominal="formatEUR(fl.safeNeed)"
             per="/Monat"
-            :real="formatEUR(plan.need)"
-            note="steigt jedes Jahr mit der Inflation"
+            :real="formatEUR(fl.safeNeedReal)"
+            :note="headroom >= 0
+              ? `dein Minimum von ${formatEUR(plan.need)} liegt ${formatEUR(headroom)} darunter`
+              : `dein Minimum von ${formatEUR(plan.need)} liegt ${formatEUR(-headroom)} darüber`"
           />
         </p>
 
         <dl class="result-list">
           <div class="result-item">
-            <dt>Wahrscheinlichkeit, dass das Depot vor Alter {{ plan.endAge }} leer ist</dt>
-            <dd :class="riskTone(fx.emptyPct)">{{ pct(fx.emptyPct) }}</dd>
+            <dt>Auf dein Konto kommen in 9 von 10 Jahren monatlich</dt>
+            <dd><MoneyPair :nominal="range(fl.incomeLow, fl.incomeHigh)" :real="range(fl.incomeLowReal, fl.incomeHighReal)" /></dd>
           </div>
           <div class="result-item">
-            <dt>In 9 von 10 Fällen reicht das Depot mindestens bis</dt>
-            <dd :class="{ 'tone--good': reachesEnd }">Alter {{ fx.safeReachAge }}</dd>
+            <dt>Typisches Monatseinkommen <span class="muted">(Median)</span></dt>
+            <dd><MoneyPair :nominal="formatEUR(fl.incomeMedian)" :real="formatEUR(fl.incomeMedianReal)" /></dd>
           </div>
           <div class="result-item">
-            <dt>Restvermögen mit {{ plan.endAge }} <span class="muted">(Median – in der Hälfte der Fälle mehr)</span></dt>
-            <dd><MoneyPair :nominal="formatEUR(fx.medianEnd)" :real="formatEUR(fx.medianEndReal)" /></dd>
+            <dt>Wahrscheinlichkeit, dass dein Minimum vor Alter {{ plan.endAge }} nicht mehr hält</dt>
+            <dd :class="riskTone(fl.emptyPct)">{{ pct(fl.emptyPct) }}</dd>
+          </div>
+          <div class="result-item">
+            <dt>In 9 von 10 Fällen hält dein Minimum mindestens bis</dt>
+            <dd :class="{ 'tone--good': holdsToEnd }">Alter {{ fl.safeReachAge }}</dd>
+          </div>
+          <div class="result-item">
+            <dt>Restvermögen mit {{ plan.endAge }} <span class="muted">(Median)</span></dt>
+            <dd><MoneyPair :nominal="formatEUR(fl.medianEnd)" :real="formatEUR(fl.medianEndReal)" /></dd>
           </div>
         </dl>
-
-        <p class="strategy-hint">
-          Damit es in 9 von 10 Fällen bis {{ plan.endAge }} reicht: im ersten Jahr höchstens
-          <strong>{{ formatEUR(fx.safeNeed) }}/Monat</strong>{{ ' ' }}<span class="muted">(≈ {{ formatEUR(fx.safeNeedReal) }} heutige Kaufkraft)</span>.
-        </p>
       </article>
 
-      <!-- Dynamische Entnahme -->
+      <!-- Dynamisch ohne Minimum -->
       <article class="strategy" :class="{ active: withdrawalMode === 'dynamic' }">
-        <h3 class="strategy-name">Dynamische Entnahme</h3>
+        <h3 class="strategy-name">Ohne Minimum</h3>
         <p class="strategy-desc">
-          Du entnimmst jedes Jahr einen festen Anteil deines aktuellen Depots (anfangs
-          {{ num(dy.startRatePct.toFixed(1)) }} % pro Jahr). Das Depot wird nie vorzeitig leer – dafür schwankt dein Einkommen mit der Börse.
+          Rein dynamisch: jedes Jahr ein Anteil des aktuellen Depots (anfangs {{ num(plan.startRatePct.toFixed(1)) }} % pro Jahr),
+          so dass es mit {{ plan.endAge }} aufgebraucht ist. Wird nie vorzeitig leer – dafür folgt dein Einkommen ganz der Börse
+          und kann in schlechten Jahren unter dein Minimum fallen.
         </p>
         <p class="strategy-lead">Auf dein Konto kommen in 9 von 10 Jahren monatlich zwischen</p>
         <p class="strategy-big">
@@ -103,7 +113,7 @@ const reachesEnd = computed(() => fx.value && fx.value.safeReachAge >= plan.valu
             <dd><MoneyPair :nominal="formatEUR(dy.incomeMedian)" :real="formatEUR(dy.incomeMedianReal)" /></dd>
           </div>
           <div class="result-item">
-            <dt>Wahrscheinlichkeit, in mindestens einem Jahr unter deinem Bedarf (≈ {{ formatEUR(plan.need) }} heutige Kaufkraft) zu liegen</dt>
+            <dt>Wahrscheinlichkeit, in mindestens einem Jahr unter deinem Minimum (≈ {{ formatEUR(plan.need) }} heutige Kaufkraft) zu liegen</dt>
             <dd :class="riskTone(dy.belowNeedPct)">{{ pct(dy.belowNeedPct) }}</dd>
           </div>
           <div class="result-item">
@@ -120,14 +130,14 @@ const reachesEnd = computed(() => fx.value && fx.value.safeReachAge >= plan.valu
 
     <p class="results-note">
       Große Beträge: nominal – was im jeweiligen Jahr tatsächlich auf deinem Konto ankommt, pro Monat und netto nach Steuern<template v-if="plan.hasPension">, inklusive Rente ab {{ plan.pensionStartAge }}</template>.
-      Klein darunter: derselbe Betrag in heutiger Kaufkraft ({{ num(inflationRate) }} % Inflation pro Jahr).
+      Klein darunter: derselbe Betrag in heutiger Kaufkraft ({{ num(inflationRate) }} % Inflation pro Jahr). Das Minimum steigt jedes Jahr mit der Inflation.
       Grundlage: 1.000 simulierte Börsenverläufe mit {{ num(withdrawalReturnRate) }} % Rendite (abzüglich {{ num(etfCostRate) }} % Kosten)
-      und {{ num(withdrawalVolatility) }} % Schwankung pro Jahr. Leeres Depot heißt: danach bleibt nur die Rente.
+      und {{ num(withdrawalVolatility) }} % Schwankung pro Jahr.
     </p>
   </section>
 
   <section v-else class="card results-card">
-    <h2 class="results-title">Wie lange reicht dein Depot?</h2>
+    <h2 class="results-title">Wie viel kannst du entnehmen?</h2>
     <p class="results-sub">Noch kein Startvermögen – lege in der Ansparphase Kapital oder einen Sparplan an.</p>
   </section>
 </template>
