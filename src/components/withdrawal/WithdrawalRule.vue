@@ -39,65 +39,37 @@ const calc = computed(() => {
 
 <template>
   <section v-if="plan.ready && row" class="card rule-card" aria-labelledby="rule-title">
-    <h2 id="rule-title" class="results-title">So entnimmst du jedes Jahr</h2>
-    <ol class="rule-steps">
-      <li>Einmal im Jahr (z. B. im Januar) den <strong>Depotwert</strong> ablesen.</li>
-      <li v-if="withMin">Davon die <strong>Reserve fürs Minimum</strong> abziehen (Tabelle unten).</li>
-      <li>{{ withMin ? 'Vom Rest' : 'Davon' }} den <strong>Prozentsatz für dein Alter</strong> nehmen und durch 12 teilen<template v-if="withMin"> – plus dein Minimum</template>.</li>
-      <li>Diesen Betrag die nächsten 12 Monate entnehmen. Nächstes Jahr neu rechnen – so passt sich die Entnahme automatisch an die Börse an.</li>
-    </ol>
+    <h2 id="rule-title" class="results-eyebrow">Jedes Jahr neu rechnen</h2>
 
     <div class="rule-calc">
       <label class="rule-field">
-        <span>Dein Alter</span>
+        <span>Alter</span>
         <select v-model.number="age">
           <option v-for="r in rule" :key="r.age" :value="r.age">{{ r.age }}</option>
         </select>
       </label>
       <label class="rule-field">
-        <span>Depotwert jetzt</span>
+        <span>Depotwert</span>
         <input v-model.number="depot" type="number" min="0" step="1000" inputmode="numeric" />
       </label>
     </div>
 
-    <dl class="calc rule-result">
-      <div v-if="withMin" class="calc-row">
-        <dt>Minimum <span class="calc-hint">netto, mit Inflation, abzüglich Rente</span></dt>
-        <dd>{{ formatEUR(calc.min) }}</dd>
-      </div>
-      <div class="calc-row">
-        <dt>
-          {{ withMin ? '+ ' : '' }}{{ pct(row.ratePct) }} von {{ formatEUR(calc.free) }} ÷ 12
-          <span class="calc-hint">
-            <template v-if="withMin">Depot minus {{ formatEUR(row.reserve) }} Reserve</template>
-            <template v-else-if="row.keep > 0">Depot minus {{ formatEUR(row.keep) }} Rest fürs Erbe</template>
-            <template v-else>dein Depot</template>
-          </span>
-        </dt>
-        <dd>{{ formatEUR(calc.market) }}</dd>
-      </div>
-      <div v-if="calc.bridge > 0" class="calc-row">
-        <dt>+ Überbrückung bis zur Rente</dt>
-        <dd>{{ formatEUR(calc.bridge) }}</dd>
-      </div>
-      <div class="calc-row calc-total">
-        <dt>= Pro Monat verkaufen</dt>
-        <dd>{{ formatEUR(calc.gross) }}</dd>
-      </div>
-      <div v-if="calc.tax > 0" class="calc-row calc-net">
-        <dt>davon aufs Konto <span class="calc-hint">nach ≈ {{ formatEUR(calc.tax) }} Steuer, die die Bank einbehält</span></dt>
-        <dd>≈ {{ formatEUR(calc.total) }}</dd>
-      </div>
-    </dl>
-    <p v-if="calc.underReserve" class="rule-warn">
-      Dein Depot liegt unter der Reserve: Nimm nur das Minimum, bis sich die Börse erholt.
+    <p class="rule-answer">
+      <span class="rule-answer-num">{{ formatEUR(calc.gross) }}</span> / Monat verkaufen
+      <span class="rule-answer-sub">
+        <template v-if="withMin">{{ formatEUR(calc.min) }} Minimum + </template>{{ pct(row.ratePct) }} von {{ formatEUR(calc.free) }}<template v-if="calc.tax > 0"> · ≈ {{ formatEUR(calc.total) }} netto</template>
+      </span>
     </p>
+    <p v-if="calc.underReserve" class="rule-warn">Depot unter der Reserve – nur das Minimum nehmen.</p>
 
-    <details class="advanced rule-table-wrap">
-      <summary>
-        <span>Tabelle für alle Jahre</span>
-        <span class="advanced-chevron" aria-hidden="true">›</span>
-      </summary>
+    <details class="more">
+      <summary>Regel &amp; Tabelle</summary>
+      <ol class="rule-steps">
+        <li>Einmal im Jahr den Depotwert ablesen.</li>
+        <li v-if="withMin">Reserve fürs Minimum abziehen.</li>
+        <li>Prozentsatz fürs Alter davon nehmen, durch 12 teilen<template v-if="withMin">, Minimum dazu</template>.</li>
+        <li>12 Monate so entnehmen, dann neu rechnen.</li>
+      </ol>
       <div class="rule-table-scroll">
         <table class="rule-table">
           <thead>
@@ -120,10 +92,7 @@ const calc = computed(() => {
           </tbody>
         </table>
       </div>
-      <p class="results-note">
-        Reserve und Minimum sind mit der angenommenen Inflation hochgerechnet. Der Prozentsatz steigt mit dem Alter,
-        damit das Depot bis {{ plan.endAge }} aufgebraucht wird{{ withMin ? ' – die Reserve deckt das Minimum auch in schwachen Börsenjahren' : '' }}.
-      </p>
+      <p class="results-note">Beträge mit angenommener Inflation hochgerechnet; Steuer zieht die Bank ab.</p>
     </details>
   </section>
 </template>

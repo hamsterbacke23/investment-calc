@@ -18,11 +18,9 @@ const chartData = computed(() => {
   return chartMode.value === 'income' ? strategy.value.incomeBands : strategy.value.wealthBands;
 });
 
-const caption = computed(() => {
-  return chartMode.value === 'income'
-    ? `Alter · Monatseinkommen netto, nominal${plan.value.hasPension ? ' (inkl. Rente)' : ''} — Linie: Median, Flächen: Spanne aus 1.000 Börsenverläufen; Tooltip zeigt zusätzlich die heutige Kaufkraft`
-    : `Alter · Depotwert nominal — Linie: Median, Flächen: Spanne aus 1.000 Börsenverläufen; Tooltip zeigt zusätzlich die heutige Kaufkraft`;
-});
+const caption = computed(() =>
+  chartMode.value === 'income' ? 'Monatseinkommen netto · Linie: typisch, Flächen: Spanne' : 'Depotwert · Linie: typisch, Flächen: Spanne',
+);
 
 const ageLabel = (d) => String(d.age);
 </script>

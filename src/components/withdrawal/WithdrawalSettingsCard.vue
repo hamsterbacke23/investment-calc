@@ -12,7 +12,6 @@ import {
   bridgeIncome,
   withdrawalVolatility,
   etfCostRate,
-  durationYears,
   withdrawalMode,
 } from '../../composables/useInvestmentStore.js';
 import { withdrawalPlan } from '../../composables/useWithdrawalPlan.js';
@@ -67,7 +66,6 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
       <label class="switch-row">
         <span class="switch-text">
           <span class="setting-label-text">Minimum absichern</span>
-          <span class="setting-help">{{ minOn ? 'Darunter soll dein Einkommen nie fallen.' : 'Aus: Einkommen schwankt frei mit der Börse.' }}</span>
         </span>
         <input type="checkbox" role="switch" class="switch" v-model="minOn" aria-label="Minimum absichern" />
       </label>
@@ -77,7 +75,7 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
           <span class="setting-value">€/Monat</span>
         </div>
         <input type="range" v-model.number="monthlyNeed" min="0" max="6000" step="50" aria-label="Monatliches Minimum" />
-        <span class="setting-help">Netto, in heutigem Geld, inklusive Rente. Inflation rechnet der Rechner selbst ein.</span>
+        <span class="setting-help">Netto, heutiges Geld, inkl. Rente.</span>
       </template>
     </div>
 
@@ -95,9 +93,6 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
           <span class="age-suffix">Jahre</span>
         </label>
       </div>
-      <span class="setting-help">
-        Die Entnahme startet nach {{ durationYears }} Jahren Ansparen. Bis zu diesem Alter soll das Geld reichen – lieber großzügig wählen.
-      </span>
     </div>
 
     <div class="setting-group setting-group--pension">
@@ -107,11 +102,7 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
         <span class="setting-value">€/Monat</span>
       </div>
       <span class="setting-help">
-        Brutto laut Renteninformation, in heutigem Geld.
-        <template v-if="hasPension && plan.ready">
-          Netto nach KV/PV und Steuer bei Rentenbeginn ≈ <strong>{{ formatEUR(plan.pensionNetStart) }}</strong>
-          (≈ {{ formatEUR(plan.pensionNetMonthly) }} heutige Kaufkraft).
-        </template>
+        Brutto, heutiges Geld<template v-if="hasPension && plan.ready"> · ≈ {{ formatEUR(plan.pensionNetStart) }} netto</template>
       </span>
 
       <template v-if="hasPension">
@@ -125,7 +116,7 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
         <label class="setting-label setting-label--inline">
           <input type="checkbox" v-model="pensionHasChildren" />
           <span>Ich habe (mind. ein) Kind</span>
-          <span class="setting-hint">– sonst höherer Pflege-Beitrag</span>
+          
         </label>
       </template>
     </div>
@@ -137,7 +128,7 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
         <span class="setting-value">{{ pct(withdrawalReturnRate) }} %</span>
       </div>
       <input type="range" v-model.number="withdrawalReturnRate" min="0" max="15" step="0.1" aria-label="Erwartete Rendite" />
-      <span class="setting-help">Reiner Aktien-ETF langfristig ≈ 6–7 %. Mit Anleihen- oder Tagesgeld-Anteil niedriger ansetzen.</span>
+      <span class="setting-help">Aktien-ETF ≈ 6–7 %</span>
     </div>
 
     <details class="advanced">
@@ -146,10 +137,6 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
         <span class="advanced-chevron" aria-hidden="true">›</span>
       </summary>
       <div class="advanced-body">
-        <p class="advanced-intro">
-          Sinnvolle Voreinstellungen – nur anfassen, wenn du es genauer willst.
-        </p>
-
         <div class="setting-group">
           <label class="setting-label-text">Schwankung (Volatilität)</label>
           <div class="setting-row">
@@ -157,9 +144,7 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
             <span class="setting-value">{{ pct(withdrawalVolatility) }} %</span>
           </div>
           <input type="range" v-model.number="withdrawalVolatility" min="0" max="40" step="0.5" aria-label="Schwankung" />
-          <span class="setting-help">
-            Wie stark der Markt pro Jahr schwankt (Standardabweichung). Aktien-ETF ≈ 15 %.
-          </span>
+          <span class="setting-help">Aktien-ETF ≈ 15 %</span>
         </div>
 
         <div class="setting-group">
@@ -169,9 +154,7 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
             <span class="setting-value">{{ pct(etfCostRate, 2) }} %</span>
           </div>
           <input type="range" v-model.number="etfCostRate" min="0" max="3" step="0.05" aria-label="Produktkosten" />
-          <span class="setting-help">
-            Jährliche ETF-Kosten – werden von der Rendite abgezogen. Breiter Welt-ETF ≈ 0,2 %.
-          </span>
+          <span class="setting-help">Welt-ETF ≈ 0,2 %</span>
         </div>
 
         <div class="setting-group">
@@ -186,9 +169,7 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
             />
             <span class="setting-value">€</span>
           </div>
-          <span class="setting-help">
-            In heutigem Geld, z. B. als Erbe. Entnommen wird nur das Vermögen darüber.
-          </span>
+          <span class="setting-help">Heutiges Geld, z. B. als Erbe</span>
         </div>
 
         <label
@@ -197,7 +178,7 @@ const pct = (v, d = 1) => Number(v).toFixed(d).replace('.', ',');
         >
           <input type="checkbox" v-model="bridgeIncome" />
           <span>Einkommen über Rentenbeginn glätten</span>
-          <span class="setting-hint">– Depot zahlt die Rente bis {{ pensionStartAge }} vor</span>
+          
         </label>
       </div>
     </details>
